@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Post, Body, Query, UseGuards } from '@nestjs/common';
 import { ShowsService } from './shows.services';
 import { AdminGuard } from './../middleware/admin.guard';
 import { AuthGuard } from './../middleware/auth.guard';
@@ -9,8 +9,8 @@ export class ShowsController {
 
   @Get('now-playing')
   @UseGuards(AuthGuard, AdminGuard)
-  getNowPlaying() {
-    return this.showsService.getNowPlayingMovies();
+  getNowPlaying(@Query('page') page = '1', @Query('limit') limit = '10') {
+    return this.showsService.getNowPlayingMovies(Number(page) || 1, Number(limit) || 10);
   }
 
   @Post('add')
@@ -22,6 +22,11 @@ export class ShowsController {
   @Get('all')
   getShows() {
     return this.showsService.getShows();
+  }
+
+  @Get('search')
+  searchShows(@Query('q') q = '') {
+    return this.showsService.searchShows(q);
   }
 
   @Get(':movieId')

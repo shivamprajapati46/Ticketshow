@@ -1,30 +1,42 @@
-// src/middleware/auth.guard.ts
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { verifyClerkJwt } from '../config/clerk.jwt';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as jwt from 'jsonwebtoken';
+import { JwtPayload } from '../auth/auth.service';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  async canActivate(context: ExecutionContext): Promise<boolean> {
+  constructor(private configService: ConfigService) {}
+
+  canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
     const authHeader = req.headers?.authorization || req.headers?.Authorization;
 
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return false;
+      throw new UnauthorizedException('Missing Authorization header');
     }
 
     const token = authHeader.split(' ')[1];
+    const secret = this.configService.get<string>('JWT_SECRET')!;
+
     try {
-      const payload = await verifyClerkJwt(token);
-      // store minimal info for controllers/services
-      req.clerkUser = {
+      const payload = jwt.verify(token, secret) as JwtPayload;
+      if (payload.type !== 'access') {
+        throw new UnauthorizedException('Invalid token type');
+      }
+
+      req.user = {
         id: payload.sub,
         email: payload.email,
-        payload,
+        role: payload.role,
       };
       return true;
-    } catch (err) {
-      console.log('AUTH GUARD ERROR:', err.message || err);
-      return false;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired token');
     }
   }
 }

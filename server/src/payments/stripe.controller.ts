@@ -28,7 +28,7 @@ export class StripeController {
       event = this.stripe.webhooks.constructEvent(
         req.rawBody,
         sig,
-        this.configService.get<string>('STRIPE_WEBHOOK_SECRET')! // <- FIXED
+        this.configService.get<string>('STRIPE_WEBHOOK_SECRET')! 
       );
     } catch (err: any) {
       console.error('Stripe webhook verification failed:', err.message);

@@ -4,16 +4,15 @@ import {
   LayoutDashboardIcon,
   ListCollapseIcon,
   ListIcon,
+  LogOutIcon,
   PlusSquareIcon,
+  ShieldCheckIcon,
 } from "lucide-react";
 import { assets } from "./../../assets/assets";
+import { useAppContext } from "./../../context/AppContext";
 
 const AdminSidebar = () => {
-  const user = {
-    firstname: "Admin",
-    lastName: "User",
-    imageUrl: assets.profile,
-  };
+  const { user, logout } = useAppContext();
 
   const adminNavlinks = [
     { name: "Dashboard", path: "/admin", icon: LayoutDashboardIcon },
@@ -26,47 +25,48 @@ const AdminSidebar = () => {
     },
   ];
 
+  const displayName = user?.name || "Admin";
+  const displayEmail = user?.email || "";
+  const avatar = user?.image || assets.profile;
+
   return (
-    <div className="h-[calc(100vh-64px)] md:flex flex-col items-center pt-8 max-w-13 md:max-w-60 w-full border-r border-gray-300/20 text-sm">
-      <img
-        className="h-9 md:h-14 w-9 md:w-14 rounded-full mx-auto"
-        src={user.imageUrl}
-        alt="sidebar"
-      />
-      <p className="mt-2 text-base max-md:hidden">
-        {user.firstname} {user.lastName}
-      </p>
-      <div className="w-full">
-        {adminNavlinks.map((link, index) => {
-          const Icon = link.icon;
-          return (
-            <NavLink
-              key={index}
-              to={link.path}
-              end
-              className={({ isActive }) =>
-                `relative flex items-center max-md:justify-center gap-2 w-full py-2.5 min-md:pl-10 first:mt-6 text-gray-400 ${
-                  isActive ? "bg-primary/15 text-primary group" : ""
-                }`
-              }
-            >
-              {({ isActive }) => {
-                const Icon = link.icon;
-                return (
+    <aside className="h-[calc(100vh-64px)] flex flex-col justify-between w-16 md:w-64 shrink-0 border-r border-gray-300/20 bg-white/[0.02] py-6 text-sm select-none">
+      <div>
+
+        {/* Navigation Links */}
+        <nav className="flex flex-col gap-1 px-2 md:px-3">
+          {adminNavlinks.map((link) => {
+            const Icon = link.icon;
+            return (
+              <NavLink
+                key={link.path}
+                to={link.path}
+                end={link.path === "/admin"}
+                title={link.name}
+                className={({ isActive }) =>
+                  `relative flex items-center max-md:justify-center gap-3 w-full px-3 md:px-4 py-2.5 rounded-lg transition-all ${
+                    isActive
+                      ? "bg-primary/15 text-primary font-medium"
+                      : "text-gray-400 hover:bg-white/5 hover:text-white"
+                  }`
+                }
+              >
+                {({ isActive }) => (
                   <>
-                    <Icon className="w-5 h-5" />
-                    <p className="max-md:hidden">{link.name}</p>
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className="max-md:hidden truncate">{link.name}</span>
                     {isActive && (
-                      <div className="w-1 h-10 rounded-l-md right-0 absolute bg-primary" />
+                      <span className=" right-0 absolute bg-primary" />
                     )}
                   </>
-                );
-              }}
-            </NavLink>
-          );
-        })}
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
       </div>
-    </div>
+
+    </aside>
   );
 };
 

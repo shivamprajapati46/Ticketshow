@@ -1,7 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { clerkClient } from '@clerk/clerk-sdk-node';
 
 import { Booking } from '../bookings/schemas/booking.schema';
 import { Movie } from '../shows/schemas/movie.schema';
@@ -15,10 +14,9 @@ export class UsersService {
     @InjectModel(User.name) private userModel: Model<User>,
   ) {}
 
-  
-  async getUserBookings(clerkUserId: string) {
+  async getUserBookings(userId: string) {
     const bookings = await this.bookingModel
-      .find({ user: clerkUserId })
+      .find({ user: userId })
       .populate({
         path: 'show',
         populate: { path: 'movie' },
@@ -28,35 +26,24 @@ export class UsersService {
     return { success: true, bookings };
   }
 
-  // UPDATE FAVORITES
-  
- async updateFavorite(clerkUserId: string, movieId: string) {
-  const user = await clerkClient.users.getUser(clerkUserId);
+  async updateFavorite(userId: string, movieId: string) {
+    const user = await this.userModel.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
 
-  const metadata = user.privateMetadata as { favorites?: string[] };
+    const favorites = user.favorites || [];
+    user.favorites = favorites.includes(movieId)
+      ? favorites.filter((id) => id !== movieId)
+      : [...favorites, movieId];
 
-  if (!metadata.favorites) metadata.favorites = [];
-
-  if (!metadata.favorites.includes(movieId)) {
-    metadata.favorites.push(movieId);
-  } else {
-    metadata.favorites = metadata.favorites.filter(id => id !== movieId);
+    await user.save();
+    return { success: true, message: 'Favorite movie updated', favorites: user.favorites };
   }
 
-  await clerkClient.users.updateUserMetadata(clerkUserId, {
-    privateMetadata: metadata,
-  });
+  async getFavorites(userId: string) {
+    const user = await this.userModel.findById(userId);
+    if (!user) throw new NotFoundException('User not found');
 
-  return { success: true, message: 'Favorite movie updated' };
-}
-
-
-async getFavorites(clerkUserId: string) {
-  const user = await clerkClient.users.getUser(clerkUserId);
-  const metadata = (user.privateMetadata || {}) as { favorites?: string[] };
-  const favorites = metadata.favorites || [];
-  const movies = await this.movieModel.find({ _id: { $in: favorites } });
-  return { success: true, movies };
-}
-
+    const movies = await this.movieModel.find({ _id: { $in: user.favorites || [] } });
+    return { success: true, movies };
+  }
 }

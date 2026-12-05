@@ -1,30 +1,25 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { clerkClient } from '@clerk/express';
 
 @Injectable()
 export class AdminGuard implements CanActivate {
-  async canActivate(context: ExecutionContext) {
+  canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest();
+    const user = req.user;
 
-    try {
-      const { userId } = req.auth();
-
-      if (!userId) throw new UnauthorizedException();
-
-      const user = await clerkClient.users.getUser(userId);
-
-      if (user.privateMetadata?.role !== 'admin') {
-        throw new UnauthorizedException('Not authorized');
-      }
-
-      return true;
-    } catch (error) {
-      throw new UnauthorizedException('Not authorized');
+    if (!user) {
+      throw new UnauthorizedException('Not authenticated');
     }
+
+    if (user.role !== 'admin') {
+      throw new ForbiddenException('Admin access required');
+    }
+
+    return true;
   }
 }

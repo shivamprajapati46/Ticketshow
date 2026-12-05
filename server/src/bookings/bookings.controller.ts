@@ -8,8 +8,8 @@ export class BookingsController {
   constructor(private bookingService: BookingsService) {}
 
   @Post('create')
-  createBooking(@Req() req, @Body() body) {
-    return this.bookingService.createBooking(req.clerkUser.id, body, req.headers.origin);
+  createBooking(@Req() req: any, @Body() body: any) {
+    return this.bookingService.createBooking(req.user.id, body, req.headers.origin);
   }
 
   @Get('seats/:showId')

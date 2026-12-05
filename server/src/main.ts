@@ -1,28 +1,35 @@
+import * as dns from 'dns';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { json, raw } from 'body-parser';
 import express from 'express';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  app.use(cookieParser());
 
   // Stripe webhook raw body
   app.getHttpAdapter().getInstance().post(
     '/stripe/webhook',
     raw({ type: 'application/json' }),
-    (req, res, next) => next()
+    (req, res, next) => next(),
   );
   app.use('/stripe/webhook', express.raw({ type: '*/*' }));
-
 
   // normal json parser for other routes
   app.use(json());
 
-  app.enableCors();
+  app.enableCors({
+    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    credentials: true,
+  });
 
   await app.listen(process.env.PORT || 3000);
-console.log(`Server is running on port ${process.env.PORT || 3000}`)
+  console.log(`Server is running on port ${process.env.PORT || 3000}`);
 }
 
 bootstrap();

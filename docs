@@ -1,0 +1,20 @@
+1. Success (Visa)
+Card number: 4242 4242 4242 4242
+Expiration: 12 / 30 (any future MM/YY)
+CVC: 424 (any 3 digits)
+ZIP / Postal: 12345
+
+2. Success (Mastercard)
+Card number: 5555 5555 5555 4444
+Expiration: 12 / 30
+CVC: 444
+
+3. 3D Secure / OTP Authentication Test
+Card number: 4000 0025 0000 3155
+Expiration: 12 / 30
+CVC: 123
+
+4. Declined Payment Test
+Card number: 4000 0000 0000 0002
+Expiration: 12 / 30
+CVC: 123

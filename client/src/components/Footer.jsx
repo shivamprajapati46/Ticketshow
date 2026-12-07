@@ -13,10 +13,6 @@ const Footer = () => {
             offers.
           </p>
 
-          <div className="flex items-center gap-2 mt-4">
-            <img src={assets.googlePlay}alt="google play"className="h-9 w-auto"/>
-            <img src={assets.appStore} alt="app store" className="h-9 w-auto" />
-          </div>
           
         </div>
 

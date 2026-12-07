@@ -25,10 +25,11 @@ export class StripeController {
     let event;
 
     try {
+      const payload = req.rawBody || req.body;
       event = this.stripe.webhooks.constructEvent(
-        req.rawBody,
+        payload,
         sig,
-        this.configService.get<string>('STRIPE_WEBHOOK_SECRET')! 
+        this.configService.get<string>('STRIPE_WEBHOOK_SECRET')!,
       );
     } catch (err: any) {
       console.error('Stripe webhook verification failed:', err.message);
@@ -36,7 +37,16 @@ export class StripeController {
     }
 
     try {
-      if (event.type === 'payment_intent.succeeded') {
+      if (event.type === 'checkout.session.completed') {
+        const session = event.data.object as Stripe.Checkout.Session;
+        const bookingId = session?.metadata?.bookingId;
+        if (bookingId) {
+          await this.bookingModel.findByIdAndUpdate(bookingId, {
+            isPaid: true,
+            paymentLink: '',
+          });
+        }
+      } else if (event.type === 'payment_intent.succeeded') {
         const paymentIntent = event.data.object;
 
         const sessions = await this.stripe.checkout.sessions.list({

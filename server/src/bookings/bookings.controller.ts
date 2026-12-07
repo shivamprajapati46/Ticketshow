@@ -1,4 +1,13 @@
-import { Controller, Post, Get, Body, Param, UseGuards, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { BookingsService } from './bookings.services';
 import { AuthGuard } from './../middleware/auth.guard';
 
@@ -10,6 +19,16 @@ export class BookingsController {
   @Post('create')
   createBooking(@Req() req: any, @Body() body: any) {
     return this.bookingService.createBooking(req.user.id, body, req.headers.origin);
+  }
+
+  @Post('verify-payment')
+  verifyPayment(@Req() req: any, @Body('sessionId') sessionId: string) {
+    return this.bookingService.verifyPayment(req.user.id, sessionId);
+  }
+
+  @Delete(':bookingId')
+  cancelUnpaidBooking(@Req() req: any, @Param('bookingId') bookingId: string) {
+    return this.bookingService.cancelUnpaidBooking(req.user.id, bookingId);
   }
 
   @Get('seats/:showId')

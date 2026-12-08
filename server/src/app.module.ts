@@ -18,6 +18,7 @@ import { HealthModule } from './health/health.module';
 import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { MailModule } from './mail/mail.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { PaymentsModule } from './payments/payments.module';
 
 @Module({
@@ -27,6 +28,7 @@ import { PaymentsModule } from './payments/payments.module';
     ThrottlerModule.forRoot([{ ttl: 60000, limit: 120 }]),
     DatabaseModule,
     MailModule,
+    NotificationsModule,
     AuthModule,
     AdminModule,
     UsersModule,

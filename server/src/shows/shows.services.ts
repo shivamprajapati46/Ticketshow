@@ -7,6 +7,7 @@ import axios from 'axios';
 
 import { Show } from './schemas/show.schema';
 import { Movie } from '../shows/schemas/movie.schema';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class ShowsService {
@@ -14,6 +15,7 @@ export class ShowsService {
     @InjectModel(Show.name) private showModel: Model<Show>,
     @InjectModel(Movie.name) private movieModel: Model<Movie>,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    private notificationsService: NotificationsService,
   ) {}
 
   async getNowPlayingMovies(page = 1, limit = 10) {
@@ -103,7 +105,20 @@ export class ShowsService {
       platinum: Number(tierPrices?.platinum ?? Math.round(basePrice * 1.6)),
     };
 
-    await Promise.all(targetMovieIds.map((id) => this.ensureMovieExists(id)));
+    const movies = await Promise.all(
+      targetMovieIds.map((id) => this.ensureMovieExists(id)),
+    );
+
+    // Check which movies are getting their very first show uploaded
+    const firstTimeMovies: any[] = [];
+    for (const movie of movies) {
+      const existingCount = await this.showModel.countDocuments({
+        movie: movie._id.toString(),
+      });
+      if (existingCount === 0) {
+        firstTimeMovies.push(movie);
+      }
+    }
 
     const showsToCreate: any[] = [];
     for (const id of targetMovieIds) {
@@ -123,6 +138,14 @@ export class ShowsService {
     if (showsToCreate.length) {
       await this.showModel.insertMany(showsToCreate);
       await this.cacheManager.del('shows:all');
+
+      for (const movie of firstTimeMovies) {
+        await this.notificationsService.createNewShowNotification({
+          movieId: movie._id.toString(),
+          movieTitle: movie.title,
+          posterPath: movie.poster_path,
+        });
+      }
     }
 
     return {

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { SearchIcon, XIcon } from "lucide-react";
+import { SearchIcon, SparklesIcon, XIcon } from "lucide-react";
 import MovieCard from "./../components/MovieCard";
 import BlureCircle from "./../components/BlureCircle";
 import Loading from "./../components/Loading";
@@ -57,12 +57,20 @@ const Movies = () => {
   };
 
   return shows.length > 0 ? (
-    <div className="relative px-6 md:px-16 lg:px-40 lg:py-36 py-24 xl:px-44 overflow-hidden min-h-[80vh]">
-      <BlureCircle top="200px" left="0px" />
-      <BlureCircle bottom="150px" right="100px" />
+    <div className="relative px-4 sm:px-6 lg:px-36 lg:py-32 py-24 overflow-hidden min-h-screen">
+      <BlureCircle top="150px" left="-60px" />
+      <BlureCircle bottom="120px" right="-60px" />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 my-6">
-        <h1 className="text-xl font-medium">Now Showing</h1>
+      <div className="flex flex-wrap items-end justify-between gap-4 my-6">
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 border border-primary/30 text-primary text-xs font-medium">
+            <SparklesIcon className="w-3.5 h-3.5" />
+            Now In Theaters
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-white mt-2">
+            Now Showing
+          </h1>
+        </div>
 
         <div className="relative w-full sm:w-72">
           <SearchIcon className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -71,7 +79,7 @@ const Movies = () => {
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
             placeholder="Search movie by name..."
-            className="w-full pl-10 pr-9 py-2 rounded-full bg-white/5 border border-gray-700 focus:border-primary text-sm text-white outline-none transition"
+            className="w-full pl-10 pr-9 py-2 rounded-full bg-white/5 border border-white/15 focus:border-primary text-sm text-white outline-none transition"
           />
           {query && (
             <button
@@ -93,7 +101,7 @@ const Movies = () => {
           Movie not found for "{query}".
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 md:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {results.map((movie) => (
             <MovieCard movie={movie} key={movie._id} />
           ))}

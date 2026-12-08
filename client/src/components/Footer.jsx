@@ -1,52 +1,52 @@
 import React from "react";
-import { assets } from "../assets/assets";
+import { Link } from "react-router-dom";
+import BrandLogo from "./BrandLogo";
 
 const Footer = () => {
   return (
-    <footer className="px-6 md:px-16 mt-14 lg:px-36 w-full text-gray-300">
-      <div className="flex flex-col md:flex-row justify-between w-full gap-10 border-b border-gray-500 pb-14">
+    <footer className="px-6 md:px-16 mt-20 lg:px-36 w-full text-gray-300 border-t border-white/10 pt-12 bg-white/[0.01]">
+      <div className="flex flex-col md:flex-row justify-between w-full gap-10 border-b border-white/10 pb-12">
         <div className="md:max-w-96">
-          <img className="w-36 h-auto" src={assets.logo} alt="logo" />
-          <p className="mt-6 text-sm">
+          <Link to="/" onClick={() => scrollTo(0, 0)}>
+            <BrandLogo />
+          </Link>
+          <p className="mt-5 text-sm text-gray-400 leading-relaxed">
             Your one-stop destination for booking movie tickets at your favorite
-            theaters.Enjoy seamless booking, latest releases, and exclusive
-            offers.
+            theaters. Enjoy seamless booking, latest releases, and exclusive
+            offers on TicketShow.
           </p>
-
-          
         </div>
 
-        <div className="flex-1 flex items-start md:justify-end gap-20 md:gap-40">
+        <div className="flex-1 flex items-start md:justify-end gap-16 md:gap-32">
           <div>
-            <h2 className="font-semibold mb-5">Company</h2>
-            <ul className="text-sm space-y-2">
+            <h2 className="font-semibold text-white mb-4">Company</h2>
+            <ul className="text-sm space-y-2.5 text-gray-400">
               <li>
-                <a href="/">Home</a>
+                <Link to="/" className="hover:text-primary transition">Home</Link>
               </li>
               <li>
-                <a href="#">About us</a>
+                <Link to="/movies" className="hover:text-primary transition">Movies</Link>
               </li>
               <li>
-                <a href="#">Contact us</a>
+                <Link to="/upcoming" className="hover:text-primary transition">Upcoming</Link>
               </li>
               <li>
-                <a href="#">Privacy policy</a>
+                <Link to="/releases" className="hover:text-primary transition">Releases</Link>
               </li>
             </ul>
           </div>
           <div>
-            <h2 className="font-semibold mb-5">Get in touch</h2>
-            <div className="text-sm space-y-2">
+            <h2 className="font-semibold text-white mb-4">Get in touch</h2>
+            <div className="text-sm space-y-2.5 text-gray-400">
               <p>+91-234-567-8970</p>
-              <p>sp1172389@gmail.com</p>
+              <p>shivamprajapati.code@gmail.com</p>
             </div>
           </div>
         </div>
       </div>
-      
-      <p className="pt-4 text-center text-sm pb-5">
-        Copyright {new Date().getFullYear()} &copy; QuickShow. All Right
-        Reserved.
+
+      <p className="py-5 text-center text-xs sm:text-sm text-gray-500">
+        Copyright {new Date().getFullYear()} &copy; TicketShow. All Rights Reserved.
       </p>
     </footer>
   );

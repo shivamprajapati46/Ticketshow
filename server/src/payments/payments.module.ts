@@ -1,14 +1,9 @@
 import { Module } from '@nestjs/common';
-import { MongooseModule } from '@nestjs/mongoose';
+import { BookingsModule } from '../bookings/bookings.module';
 import { StripeController } from './stripe.controller';
-import { Booking, BookingSchema } from '../bookings/schemas/booking.schema';
 
 @Module({
-  imports: [
-    MongooseModule.forFeature([
-      { name: Booking.name, schema: BookingSchema }
-    ])
-  ],
+  imports: [BookingsModule],
   controllers: [StripeController],
 })
 export class PaymentsModule {}

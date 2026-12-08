@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { Cache } from 'cache-manager';
 import { Model } from 'mongoose';
 import axios from 'axios';
 
@@ -11,6 +13,7 @@ export class ShowsService {
   constructor(
     @InjectModel(Show.name) private showModel: Model<Show>,
     @InjectModel(Movie.name) private movieModel: Model<Movie>,
+    @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
 
   async getNowPlayingMovies(page = 1, limit = 10) {
@@ -82,7 +85,7 @@ export class ShowsService {
 
   // 🟢 ADD NEW SHOW(S) (supports single movieId or bulk movieIds)
   async addShow(body) {
-    const { movieId, movieIds, showsInput, showPrice } = body;
+    const { movieId, movieIds, showsInput, showPrice, tierPrices } = body;
     const targetMovieIds: string[] = Array.isArray(movieIds) && movieIds.length > 0
       ? movieIds.map(String)
       : movieId
@@ -93,6 +96,13 @@ export class ShowsService {
       return { success: false, message: 'Movies and showtimes are required.' };
     }
 
+    const basePrice = Number(tierPrices?.silver ?? showPrice ?? 0);
+    const normalizedTierPrices = {
+      silver: Number(tierPrices?.silver ?? basePrice),
+      gold: Number(tierPrices?.gold ?? Math.round(basePrice * 1.3)),
+      platinum: Number(tierPrices?.platinum ?? Math.round(basePrice * 1.6)),
+    };
+
     await Promise.all(targetMovieIds.map((id) => this.ensureMovieExists(id)));
 
     const showsToCreate: any[] = [];
@@ -102,7 +112,8 @@ export class ShowsService {
           showsToCreate.push({
             movie: id,
             showDateTime: new Date(`${s.date}T${time}`),
-            showPrice,
+            showPrice: normalizedTierPrices.silver,
+            tierPrices: normalizedTierPrices,
             occupiedSeats: {},
           });
         }
@@ -111,6 +122,7 @@ export class ShowsService {
 
     if (showsToCreate.length) {
       await this.showModel.insertMany(showsToCreate);
+      await this.cacheManager.del('shows:all');
     }
 
     return {
@@ -119,15 +131,20 @@ export class ShowsService {
     };
   }
 
-  // 🔵 GET ALL UPCOMING SHOWS
+  // 🔵 GET ALL UPCOMING SHOWS (cached)
   async getShows() {
+    const cached = await this.cacheManager.get('shows:all');
+    if (cached) return cached;
+
     const shows = await this.showModel
       .find({ showDateTime: { $gte: new Date() } })
       .populate('movie')
       .sort({ showDateTime: 1 });
 
     const unique = new Set(shows.map((s) => s.movie));
-    return { success: true, shows: Array.from(unique) };
+    const response = { success: true, shows: Array.from(unique) };
+    await this.cacheManager.set('shows:all', response, 5 * 60 * 1000);
+    return response;
   }
 
   // 🔵 SEARCH ACTIVE SHOWS BY MOVIE TITLE OR GENRE
@@ -183,6 +200,12 @@ export class ShowsService {
       dateTime[date].push({
         time: show.showDateTime,
         showId: show._id,
+        showPrice: show.showPrice,
+        tierPrices: show.tierPrices || {
+          silver: Math.round(show.showPrice),
+          gold: Math.round(show.showPrice * 1.3),
+          platinum: Math.round(show.showPrice * 1.6),
+        },
       });
     });
 

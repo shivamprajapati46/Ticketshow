@@ -35,8 +35,16 @@ const AddShows = () => {
   const [dateTimeSelection, setDateTimeSelection] = useState({});
   const [dateTimeInput, setDateTimeInput] = useState("");
   const [quickTimes, setQuickTimes] = useState(["13:30", "17:00", "20:30"]);
-  const [showPrice, setShowPrice] = useState("15");
+  const [silverPrice, setSilverPrice] = useState("15");
+  const [goldPrice, setGoldPrice] = useState("20");
+  const [platinumPrice, setPlatinumPrice] = useState("25");
   const [addingShow, setAddingShow] = useState(false);
+
+  const applyBasePricePreset = (base) => {
+    setSilverPrice(String(base));
+    setGoldPrice(String(Math.round(base * 1.3)));
+    setPlatinumPrice(String(Math.round(base * 1.6)));
+  };
 
   const fetchNowPlayingMovies = async (targetPage = page) => {
     try {
@@ -125,9 +133,11 @@ const AddShows = () => {
     if (
       !selectedMovie ||
       Object.keys(dateTimeSelection).length === 0 ||
-      !showPrice
+      !silverPrice ||
+      !goldPrice ||
+      !platinumPrice
     ) {
-      return toast.error("Select 1 movie, at least 1 showtime, and a price");
+      return toast.error("Select 1 movie, at least 1 showtime, and all tier prices");
     }
 
     try {
@@ -140,7 +150,12 @@ const AddShows = () => {
       const payload = {
         movieId: String(selectedMovie),
         showsInput,
-        showPrice: Number(showPrice),
+        showPrice: Number(silverPrice),
+        tierPrices: {
+          silver: Number(silverPrice),
+          gold: Number(goldPrice),
+          platinum: Number(platinumPrice),
+        },
       };
 
       const { data } = await axios.post("/shows/add", payload, {
@@ -278,37 +293,78 @@ const AddShows = () => {
         </button>
       </div>
 
-      {/* Show Price */}
+      {/* Tiered Show Prices */}
       <div className="mt-8 max-w-5xl">
-        <label className="block text-sm font-medium mb-2">Show Price</label>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center gap-2 border border-gray-600 px-3 py-2 rounded-md">
-            <p className="text-gray-400 text-sm">{currency}</p>
-            <input
-              min={1}
-              type="number"
-              value={showPrice}
-              onChange={(e) => setShowPrice(e.target.value)}
-              placeholder="Enter show price"
-              className="outline-none bg-transparent w-32 text-sm"
-            />
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <label className="text-sm font-medium">
+            Seat Tier Prices (Silver, Gold, Platinum)
+          </label>
           <div className="flex items-center gap-2">
+            <span className="text-xs text-gray-400">Presets:</span>
             {PRESET_PRICES.map((p) => (
               <button
                 key={p}
                 type="button"
-                onClick={() => setShowPrice(String(p))}
-                className={`px-3 py-1.5 rounded text-xs border cursor-pointer transition ${
-                  Number(showPrice) === p
+                onClick={() => applyBasePricePreset(p)}
+                className={`px-3 py-1 rounded text-xs border cursor-pointer transition ${
+                  Number(silverPrice) === p
                     ? "bg-primary border-primary text-white"
                     : "border-gray-600 text-gray-300 hover:border-primary"
                 }`}
               >
-                {currency}
-                {p}
+                {currency}{p}
               </button>
             ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-3 rounded-lg border border-gray-600/80 bg-white/[0.02]">
+            <label className="block text-xs text-gray-400 mb-1.5">
+              Silver (Rows A–C)
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="text-gray-400 text-sm">{currency}</span>
+              <input
+                min={1}
+                type="number"
+                value={silverPrice}
+                onChange={(e) => setSilverPrice(e.target.value)}
+                className="outline-none bg-transparent w-full text-sm font-medium"
+              />
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg border border-gray-600/80 bg-white/[0.02]">
+            <label className="block text-xs text-gray-400 mb-1.5">
+              Gold (Rows D–G)
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="text-gray-400 text-sm">{currency}</span>
+              <input
+                min={1}
+                type="number"
+                value={goldPrice}
+                onChange={(e) => setGoldPrice(e.target.value)}
+                className="outline-none bg-transparent w-full text-sm font-medium"
+              />
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg border border-gray-600/80 bg-white/[0.02]">
+            <label className="block text-xs text-gray-400 mb-1.5">
+              Platinum (Rows H–J)
+            </label>
+            <div className="flex items-center gap-2">
+              <span className="text-gray-400 text-sm">{currency}</span>
+              <input
+                min={1}
+                type="number"
+                value={platinumPrice}
+                onChange={(e) => setPlatinumPrice(e.target.value)}
+                className="outline-none bg-transparent w-full text-sm font-medium"
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -45,8 +45,14 @@ const AuthModal = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-md rounded-2xl bg-[#111216] border border-gray-700/60 p-6 sm:p-7 text-white shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      onClick={closeAuthModal}
+    >
+      <div
+        className="relative w-full max-w-md rounded-2xl bg-[#12131c]/95 backdrop-blur-xl border border-primary/30 p-6 sm:p-7 text-white shadow-2xl shadow-primary/15"
+        onClick={(e) => e.stopPropagation()}
+      >
         <button
           onClick={closeAuthModal}
           className="absolute top-4 right-4 text-gray-400 hover:text-white cursor-pointer"
@@ -122,7 +128,7 @@ const AuthModal = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-1 w-full py-2.5 rounded-lg bg-primary hover:bg-primary-dull transition font-medium cursor-pointer disabled:opacity-60"
+            className="mt-1 w-full py-2.5 rounded-full bg-primary hover:bg-primary-dull transition font-medium cursor-pointer disabled:opacity-60 shadow-lg shadow-primary/30"
           >
             {submitting
               ? "Please wait..."

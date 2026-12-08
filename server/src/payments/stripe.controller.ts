@@ -1,9 +1,7 @@
 import { Controller, Post, Req, Res } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import Stripe from 'stripe';
-import { Booking } from '../bookings/schemas/booking.schema';
 import { ConfigService } from '@nestjs/config';
+import Stripe from 'stripe';
+import { BookingsService } from '../bookings/bookings.services';
 
 @Controller('stripe')
 export class StripeController {
@@ -11,18 +9,16 @@ export class StripeController {
 
   constructor(
     private configService: ConfigService,
-    @InjectModel(Booking.name) private bookingModel: Model<Booking>,
+    private bookingsService: BookingsService,
   ) {
-    this.stripe = new Stripe(
-      this.configService.get<string>('STRIPE_SECRET_KEY')! // <- FIXED
-    );
+    this.stripe = new Stripe(this.configService.get<string>('STRIPE_SECRET_KEY')!);
   }
 
   @Post('webhook')
   async handleWebhook(@Req() req: any, @Res() res: any) {
     const sig = req.headers['stripe-signature'];
 
-    let event;
+    let event: Stripe.Event;
 
     try {
       const payload = req.rawBody || req.body;
@@ -39,32 +35,28 @@ export class StripeController {
     try {
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
-        const bookingId = session?.metadata?.bookingId;
-        if (bookingId) {
-          await this.bookingModel.findByIdAndUpdate(bookingId, {
-            isPaid: true,
-            paymentLink: '',
-          });
+        const paymentIntentId =
+          typeof session.payment_intent === 'string'
+            ? session.payment_intent
+            : session.payment_intent?.id || '';
+        if (session?.metadata?.bookingId) {
+          await this.bookingsService.confirmBookingById(
+            session.metadata.bookingId,
+            paymentIntentId,
+          );
         }
       } else if (event.type === 'payment_intent.succeeded') {
-        const paymentIntent = event.data.object;
-
+        const paymentIntent = event.data.object as Stripe.PaymentIntent;
         const sessions = await this.stripe.checkout.sessions.list({
           payment_intent: paymentIntent.id,
           limit: 1,
         });
-
         const session = sessions.data[0];
-
         const bookingId =
-          session?.metadata?.bookingId ||
-          paymentIntent?.metadata?.bookingId;
+          session?.metadata?.bookingId || paymentIntent?.metadata?.bookingId;
 
         if (bookingId) {
-          await this.bookingModel.findByIdAndUpdate(
-            bookingId,
-            { isPaid: true, paymentLink: '' }
-          );
+          await this.bookingsService.confirmBookingById(bookingId, paymentIntent.id);
         }
       }
 

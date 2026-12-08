@@ -1,10 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 
+export type BookingStatus = 'pending' | 'confirmed';
+
 @Schema({ timestamps: true })
 export class Booking {
-   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
-  user: any; 
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  user: any;
 
   @Prop({ type: Types.ObjectId, ref: 'Show', required: true })
   show: any;
@@ -13,14 +15,18 @@ export class Booking {
   amount: number;
 
   @Prop({ required: true, type: Array })
-  bookedSeats: any[];
+  bookedSeats: string[];
 
   @Prop({ default: false })
   isPaid: boolean;
 
- @Prop({ type: String, default: '' })
- paymentLink?: string | null;
+  @Prop({ type: String, enum: ['pending', 'confirmed'], default: 'pending' })
+  status: BookingStatus;
 
+  @Prop({ type: String, default: '' })
+  paymentLink?: string | null;
 }
 
 export const BookingSchema = SchemaFactory.createForClass(Booking);
+BookingSchema.index({ user: 1, createdAt: -1 });
+BookingSchema.index({ isPaid: 1, createdAt: 1 });

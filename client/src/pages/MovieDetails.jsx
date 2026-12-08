@@ -6,7 +6,6 @@ import {useNavigate} from 'react-router-dom'
 import { StarIcon, Heart} from 'lucide-react';
 import timeFormat from './../lib/timeFormate';
 import { PlayCircleIcon } from 'lucide-react';
-import DateSelcet from './../components/DateSelcet';
 import MovieCard from './../components/MovieCard';
 import Loading from './../components/Loading';
 import { fullDate } from './../lib/dateFormat';
@@ -73,7 +72,7 @@ const MovieDetails = () => {
           <p className='text-primary'>ENGLISH</p>
           <h1 className='text-4xl font-semibold max-w-96 text-balance'>{show.movie.title}</h1>
         <div className="flex items-center gap-2 text-gray-300 ">
-          <StarIcon className='w-5 h-5 text-primary fill-primary'/>
+          <StarIcon className='w-5 h-5 text-amber-400 fill-amber-400'/>
           {show.movie.vote_average.toFixed(1)} User Rating
         </div>
         <p className='text-gray-400 mt-2 text-sm leading-tight max-w-xl'>{show.movie.overview}</p>
@@ -83,7 +82,20 @@ const MovieDetails = () => {
 
         <div className=" flex items-center flex-wrap gap-4 mt-4"> 
           
-          <a href="#dateSelect" className='px-10 py-3 text-sm bg-primary hover:bg-primary-dull transition rounded-md font-medium cursor-pointer active:scale-95'>Buy Tickets</a>
+          <button
+            type="button"
+            onClick={() => {
+              const dates = Object.keys(show.dateTime || {});
+              if (dates.length === 0) {
+                return toast.error("No shows available for this movie");
+              }
+              navigate(`/movies/${id}/${dates[0]}`);
+              scrollTo(0, 0);
+            }}
+            className='px-10 py-3 text-sm bg-primary hover:bg-primary-dull transition rounded-full font-medium cursor-pointer active:scale-95'
+          >
+            Buy Tickets
+          </button>
           <button onClick={handleFavorite} className='bg-gray-700 p-2.5 rounded-full transition cursor-pointer active:scale-95'>
               <Heart className={`w-5 h-5 ${favoriteMovies.find(movie => movie._id === id) ? 'fill-primary text-primary' : ''}`} />
            </button>
@@ -105,7 +117,6 @@ const MovieDetails = () => {
         </div>
 
       </div>
-      <DateSelcet dateTime={show.dateTime} id={id}/>
 
       <p className ='text-lg font-medium mt-20 mb-8'>You May Also Like</p>
       <div className='grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 md:gap-6'>

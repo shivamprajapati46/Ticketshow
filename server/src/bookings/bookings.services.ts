@@ -1,12 +1,38 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import Stripe from 'stripe';
-import { Booking } from './schemas/booking.schema';
+import { MailService } from '../mail/mail.service';
 import { Show } from '../shows/schemas/show.schema';
+import { Booking } from './schemas/booking.schema';
 
 const UNPAID_HOLD_MINUTES = 10;
 const CLEANUP_INTERVAL_MS = 60 * 1000;
+
+const SILVER_ROWS = new Set(['A', 'B', 'C']);
+const GOLD_ROWS = new Set(['D', 'E', 'F', 'G']);
+
+export function getSeatTierPrice(
+  basePrice: number,
+  seatId: string,
+  tierPrices?: { silver?: number; gold?: number; platinum?: number },
+): number {
+  const row = seatId.charAt(0).toUpperCase();
+  if (SILVER_ROWS.has(row)) {
+    return Math.round(tierPrices?.silver ?? basePrice);
+  }
+  if (GOLD_ROWS.has(row)) {
+    return Math.round(tierPrices?.gold ?? basePrice * 1.3);
+  }
+  return Math.round(tierPrices?.platinum ?? basePrice * 1.6);
+}
 
 @Injectable()
 export class BookingsService implements OnModuleInit, OnModuleDestroy {
@@ -16,6 +42,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     @InjectModel(Booking.name) private bookingModel: Model<Booking>,
     @InjectModel(Show.name) private showModel: Model<Show>,
+    private mailService: MailService,
   ) {}
 
   onModuleInit() {
@@ -38,20 +65,14 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       const cutoff = new Date(Date.now() - UNPAID_HOLD_MINUTES * 60 * 1000);
       const expiredBookings = await this.bookingModel.find({
         isPaid: false,
+        status: 'pending',
         createdAt: { $lte: cutoff },
       });
 
       if (expiredBookings.length === 0) return;
 
       for (const booking of expiredBookings) {
-        const show = await this.showModel.findById(booking.show);
-        if (show && show.occupiedSeats) {
-          for (const seat of booking.bookedSeats || []) {
-            delete show.occupiedSeats[seat];
-          }
-          show.markModified('occupiedSeats');
-          await show.save();
-        }
+        await this.releaseSeatsOnShow(booking.show.toString(), booking.bookedSeats || []);
         await this.bookingModel.deleteOne({ _id: booking._id });
       }
 
@@ -61,6 +82,14 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       this.logger.error('Failed to release expired unpaid bookings', err);
     }
+  }
+
+  private async releaseSeatsOnShow(showId: string, seats: string[]) {
+    if (!seats.length) return;
+    const unsetFields = Object.fromEntries(
+      seats.map((seat) => [`occupiedSeats.${seat}`, '']),
+    );
+    await this.showModel.updateOne({ _id: showId }, { $unset: unsetFields });
   }
 
   private getMovieName(movie: any): string {
@@ -73,72 +102,132 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
 
   async getOccupiedSeats(showId: string) {
     const show = await this.showModel.findById(showId);
-    if (!show) throw new Error('Show not found');
-    return show.occupiedSeats;
+    if (!show) throw new NotFoundException('Show not found');
+    return {
+      success: true,
+      occupiedSeats: Object.keys(show.occupiedSeats || {}),
+    };
   }
 
-  async checkSeatsAvailability(showId: string, seats: string[]) {
-    const show = await this.showModel.findById(showId);
-    if (!show) throw new Error('Show not found');
-
-    const occupied = show.occupiedSeats || {};
-    const conflict = seats.some((seat) => occupied[seat]);
-    return !conflict;
-  }
-
-  async createBooking(userId: string, body, origin: string) {
+  async createBooking(userId: string, body: any, origin: string) {
     const { showId, selectedSeats } = body;
+    if (!showId || !Array.isArray(selectedSeats) || selectedSeats.length === 0) {
+      throw new BadRequestException('showId and selectedSeats are required');
+    }
 
-    const available = await this.checkSeatsAvailability(showId, selectedSeats);
-    if (!available) {
+    // Atomic seat lock: only succeeds if ALL selectedSeats are currently unoccupied
+    const seatConditions = Object.fromEntries(
+      selectedSeats.map((seat) => [`occupiedSeats.${seat}`, { $exists: false }]),
+    );
+    const seatUpdates = Object.fromEntries(
+      selectedSeats.map((seat) => [`occupiedSeats.${seat}`, userId]),
+    );
+
+    const lockedShow = await this.showModel
+      .findOneAndUpdate(
+        { _id: showId, ...seatConditions },
+        { $set: seatUpdates },
+        { new: true },
+      )
+      .populate('movie');
+
+    if (!lockedShow) {
       return { success: false, message: 'Selected seats are not available.' };
     }
 
-    const show = await this.showModel.findById(showId).populate('movie');
-    if (!show) throw new Error('Show not found');
-
-    if (!show.occupiedSeats) show.occupiedSeats = {};
+    const totalAmount = selectedSeats.reduce(
+      (sum, seat) =>
+        sum + getSeatTierPrice(lockedShow.showPrice, seat, lockedShow.tierPrices),
+      0,
+    );
 
     const booking = await this.bookingModel.create({
       user: userId,
       show: showId,
-      amount: show.showPrice * selectedSeats.length,
+      amount: totalAmount,
       bookedSeats: selectedSeats,
+      status: 'pending',
     });
 
-    // assign seats
-    selectedSeats.forEach((seat) => (show.occupiedSeats[seat] = userId));
-    show.markModified('occupiedSeats');
-    await show.save();
+    try {
+      const movieName = this.getMovieName(lockedShow.movie);
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
-    const movieName = this.getMovieName(show.movie);
-
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-
-    const session = await stripe.checkout.sessions.create({
-      success_url: `${origin}/my-bookings?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/my-bookings`,
-      mode: 'payment',
-      line_items: [
-        {
-          price_data: {
-            currency: 'usd',
-            product_data: { name: movieName },
-            unit_amount: booking.amount * 100,
+      const session = await stripe.checkout.sessions.create({
+        success_url: `${origin}/my-bookings?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${origin}/my-bookings`,
+        mode: 'payment',
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: `${movieName} (${selectedSeats.join(', ')})`,
+              },
+              unit_amount: booking.amount * 100,
+            },
+            quantity: 1,
           },
-          quantity: 1,
+        ],
+        metadata: {
+          bookingId: booking._id.toString(),
         },
-      ],
-      metadata: {
-        bookingId: booking._id.toString(),
-      },
-      expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-    });
+        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
+      });
 
-    booking.paymentLink = session.url;
-    await booking.save();
+      booking.paymentLink = session.url;
+      await booking.save();
 
-    return { success: true, url: session.url };
+      return { success: true, url: session.url };
+    } catch (err) {
+      // Roll back atomic seat lock & pending booking if Stripe fails
+      await this.releaseSeatsOnShow(showId, selectedSeats);
+      await this.bookingModel.deleteOne({ _id: booking._id });
+      throw err;
+    }
+  }
+
+  async confirmBookingById(
+    bookingId: string,
+    _paymentIntentId = '',
+    userId?: string,
+  ) {
+    const filter: Record<string, any> = { _id: bookingId, isPaid: false };
+    if (userId) filter.user = userId;
+
+    const booking = await this.bookingModel
+      .findOneAndUpdate(
+        filter,
+        {
+          isPaid: true,
+          status: 'confirmed',
+          paymentLink: '',
+        },
+        { new: true },
+      )
+      .populate('user')
+      .populate({ path: 'show', populate: { path: 'movie' } });
+
+    if (booking) {
+      const userObj = booking.user as any;
+      const showObj = booking.show as any;
+      if (userObj?.email) {
+        await this.mailService.sendBookingConfirmation({
+          to: userObj.email,
+          userName: userObj.name || 'Customer',
+          movieTitle: this.getMovieName(showObj?.movie),
+          showDateTime: showObj?.showDateTime || new Date(),
+          seats: booking.bookedSeats || [],
+          amount: booking.amount,
+          bookingId: booking._id.toString(),
+        });
+      }
+      return booking;
+    }
+
+    const alreadyFilter: Record<string, any> = { _id: bookingId };
+    if (userId) alreadyFilter.user = userId;
+    return this.bookingModel.findOne(alreadyFilter);
   }
 
   async verifyPayment(userId: string, sessionId: string) {
@@ -158,12 +247,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       return { success: false, message: 'Booking reference missing in session' };
     }
 
-    const booking = await this.bookingModel.findOneAndUpdate(
-      { _id: bookingId, user: userId },
-      { isPaid: true, paymentLink: '' },
-      { new: true },
-    );
-
+    const booking = await this.confirmBookingById(bookingId, '', userId);
     if (!booking) {
       return { success: false, message: 'Booking not found' };
     }
@@ -181,15 +265,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       return { success: false, message: 'Paid bookings cannot be cancelled here' };
     }
 
-    const show = await this.showModel.findById(booking.show);
-    if (show && show.occupiedSeats) {
-      for (const seat of booking.bookedSeats || []) {
-        delete show.occupiedSeats[seat];
-      }
-      show.markModified('occupiedSeats');
-      await show.save();
-    }
-
+    await this.releaseSeatsOnShow(booking.show.toString(), booking.bookedSeats || []);
     await this.bookingModel.deleteOne({ _id: booking._id });
     return { success: true, message: 'Booking cancelled and seats released' };
   }

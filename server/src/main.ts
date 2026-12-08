@@ -1,6 +1,7 @@
 import * as dns from 'dns';
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { json, raw } from 'body-parser';
@@ -11,6 +12,12 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.use(cookieParser());
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+    }),
+  );
 
   // Stripe webhook raw body
   app.getHttpAdapter().getInstance().post(

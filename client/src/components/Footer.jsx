@@ -38,7 +38,7 @@ const Footer = () => {
           <div>
             <h2 className="font-semibold text-white mb-4">Get in touch</h2>
             <div className="text-sm space-y-2.5 text-gray-400">
-              <p>+91-234-567-8970</p>
+              <p>+91-84450-53254</p>
               <p>shivamprajapati.code@gmail.com</p>
             </div>
           </div>

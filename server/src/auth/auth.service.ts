@@ -36,6 +36,10 @@ const SALT_ROUNDS = 10;
 @Injectable()
 export class AuthService implements OnModuleInit {
   private readonly logger = new Logger(AuthService.name);
+  private readonly oauthCodeCache = new Map<
+    string,
+    Promise<{ user: any; accessToken: string; refreshToken: string }>
+  >();
 
   constructor(
     @InjectModel(User.name) private userModel: Model<User>,
@@ -270,49 +274,65 @@ export class AuthService implements OnModuleInit {
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
+  private runWithCodeDedupe(
+    code: string,
+    handler: () => Promise<{ user: any; accessToken: string; refreshToken: string }>,
+  ) {
+    const existing = this.oauthCodeCache.get(code);
+    if (existing) return existing;
+
+    const promise = handler().finally(() => {
+      setTimeout(() => this.oauthCodeCache.delete(code), 15000);
+    });
+    this.oauthCodeCache.set(code, promise);
+    return promise;
+  }
+
   async handleGoogleCallback(code: string) {
     if (!code) throw new BadRequestException('Missing Google authorization code');
 
-    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID')!;
-    const clientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET')!;
-    const redirectUri = this.configService.get<string>('GOOGLE_CALLBACK_URL')!;
+    return this.runWithCodeDedupe(`google:${code}`, async () => {
+      const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID')!;
+      const clientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET')!;
+      const redirectUri = this.configService.get<string>('GOOGLE_CALLBACK_URL')!;
 
-    try {
-      const tokenRes = await axios.post(
-        'https://oauth2.googleapis.com/token',
-        new URLSearchParams({
-          code,
-          client_id: clientId,
-          client_secret: clientSecret,
-          redirect_uri: redirectUri,
-          grant_type: 'authorization_code',
-        }).toString(),
-        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
-      );
+      try {
+        const tokenRes = await axios.post(
+          'https://oauth2.googleapis.com/token',
+          new URLSearchParams({
+            code,
+            client_id: clientId,
+            client_secret: clientSecret,
+            redirect_uri: redirectUri,
+            grant_type: 'authorization_code',
+          }).toString(),
+          { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } },
+        );
 
-      const profileRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
-        headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
-      });
+        const profileRes = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
+        });
 
-      const { sub, email, name, picture } = profileRes.data;
-      if (!email) throw new BadRequestException('Google account has no email');
+        const { sub, email, name, picture } = profileRes.data;
+        if (!email) throw new BadRequestException('Google account has no email');
 
-      return this.upsertOAuthUser({
-        provider: 'google',
-        providerIdField: 'googleId',
-        providerId: sub,
-        email,
-        name: name || email.split('@')[0],
-        image: picture || '',
-      });
-    } catch (err: any) {
-      const detail = err?.response?.data || err?.message;
-      this.logger.error('Google OAuth callback failed:', detail);
-      if (err instanceof BadRequestException) throw err;
-      throw new BadRequestException(
-        err?.response?.data?.error_description || 'Google OAuth failed',
-      );
-    }
+        return this.upsertOAuthUser({
+          provider: 'google',
+          providerIdField: 'googleId',
+          providerId: sub,
+          email,
+          name: name || email.split('@')[0],
+          image: picture || '',
+        });
+      } catch (err: any) {
+        const detail = err?.response?.data || err?.message;
+        this.logger.error('Google OAuth callback failed:', detail);
+        if (err instanceof BadRequestException) throw err;
+        throw new BadRequestException(
+          err?.response?.data?.error_description || 'Google OAuth failed',
+        );
+      }
+    });
   }
 
   getFacebookAuthUrl(): string {
@@ -335,47 +355,49 @@ export class AuthService implements OnModuleInit {
   async handleFacebookCallback(code: string) {
     if (!code) throw new BadRequestException('Missing Facebook authorization code');
 
-    const appId = this.configService.get<string>('FACEBOOK_APP_ID')!;
-    const appSecret = this.configService.get<string>('FACEBOOK_APP_SECRET')!;
-    const redirectUri = this.configService.get<string>('FACEBOOK_CALLBACK_URL')!;
+    return this.runWithCodeDedupe(`facebook:${code}`, async () => {
+      const appId = this.configService.get<string>('FACEBOOK_APP_ID')!;
+      const appSecret = this.configService.get<string>('FACEBOOK_APP_SECRET')!;
+      const redirectUri = this.configService.get<string>('FACEBOOK_CALLBACK_URL')!;
 
-    try {
-      const tokenRes = await axios.get('https://graph.facebook.com/v19.0/oauth/access_token', {
-        params: {
-          client_id: appId,
-          client_secret: appSecret,
-          redirect_uri: redirectUri,
-          code,
-        },
-      });
+      try {
+        const tokenRes = await axios.get('https://graph.facebook.com/v19.0/oauth/access_token', {
+          params: {
+            client_id: appId,
+            client_secret: appSecret,
+            redirect_uri: redirectUri,
+            code,
+          },
+        });
 
-      const profileRes = await axios.get('https://graph.facebook.com/me', {
-        params: {
-          fields: 'id,name,email,picture.type(large)',
-          access_token: tokenRes.data.access_token,
-        },
-      });
+        const profileRes = await axios.get('https://graph.facebook.com/me', {
+          params: {
+            fields: 'id,name,email,picture.type(large)',
+            access_token: tokenRes.data.access_token,
+          },
+        });
 
-      const { id, name, email, picture } = profileRes.data;
-      if (!email) {
-        throw new BadRequestException('Facebook account did not provide an email');
+        const { id, name, email, picture } = profileRes.data;
+        if (!email) {
+          throw new BadRequestException('Facebook account did not provide an email');
+        }
+
+        return this.upsertOAuthUser({
+          provider: 'facebook',
+          providerIdField: 'facebookId',
+          providerId: id,
+          email,
+          name: name || email.split('@')[0],
+          image: picture?.data?.url || '',
+        });
+      } catch (err: any) {
+        const detail = err?.response?.data || err?.message;
+        this.logger.error('Facebook OAuth callback failed:', detail);
+        if (err instanceof BadRequestException) throw err;
+        throw new BadRequestException(
+          err?.response?.data?.error?.message || 'Facebook OAuth failed',
+        );
       }
-
-      return this.upsertOAuthUser({
-        provider: 'facebook',
-        providerIdField: 'facebookId',
-        providerId: id,
-        email,
-        name: name || email.split('@')[0],
-        image: picture?.data?.url || '',
-      });
-    } catch (err: any) {
-      const detail = err?.response?.data || err?.message;
-      this.logger.error('Facebook OAuth callback failed:', detail);
-      if (err instanceof BadRequestException) throw err;
-      throw new BadRequestException(
-        err?.response?.data?.error?.message || 'Facebook OAuth failed',
-      );
-    }
+    });
   }
 }

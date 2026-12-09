@@ -30,8 +30,12 @@ async function bootstrap() {
   // normal json parser for other routes
   app.use(json());
 
+  const allowedOrigin = (
+    process.env.CLIENT_URL || 'http://localhost:5173'
+  ).replace(/\/+$/, '');
+
   app.enableCors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: allowedOrigin,
     credentials: true,
   });
 

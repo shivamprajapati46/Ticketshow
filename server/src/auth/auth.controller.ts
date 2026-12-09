@@ -82,7 +82,9 @@ export class AuthController {
   async googleCallback(@Query('code') code: string, @Res() res: Response) {
     const { accessToken, refreshToken } = await this.authService.handleGoogleCallback(code);
     this.setRefreshCookie(res, refreshToken);
-    const clientUrl = this.configService.get<string>('CLIENT_URL') || 'http://localhost:5173';
+    const clientUrl = (
+      this.configService.get<string>('CLIENT_URL') || 'http://localhost:5173'
+    ).replace(/\/+$/, '');
     return res.redirect(`${clientUrl}/oauth-success?accessToken=${encodeURIComponent(accessToken)}`);
   }
 
@@ -95,7 +97,9 @@ export class AuthController {
   async facebookCallback(@Query('code') code: string, @Res() res: Response) {
     const { accessToken, refreshToken } = await this.authService.handleFacebookCallback(code);
     this.setRefreshCookie(res, refreshToken);
-    const clientUrl = this.configService.get<string>('CLIENT_URL') || 'http://localhost:5173';
+    const clientUrl = (
+      this.configService.get<string>('CLIENT_URL') || 'http://localhost:5173'
+    ).replace(/\/+$/, '');
     return res.redirect(`${clientUrl}/oauth-success?accessToken=${encodeURIComponent(accessToken)}`);
   }
 }

@@ -16,7 +16,7 @@ const AuthModal = () => {
 
   if (!isAuthModalOpen) return null;
 
-  const baseUrl = import.meta.env.BASE_URL;
+  const baseUrl = import.meta.env.VITE_BASE_URL ;
 
   const handleSubmit = async (e) => {
     e.preventDefault();

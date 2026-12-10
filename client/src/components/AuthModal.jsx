@@ -50,7 +50,7 @@ const AuthModal = () => {
       onClick={closeAuthModal}
     >
       <div
-        className="relative w-full max-w-md rounded-2xl bg-[#12131c]/95 backdrop-blur-xl border border-primary/30 p-6 sm:p-7 text-white shadow-2xl shadow-primary/15"
+        className="relative w-full max-w-md rounded-2xl bg-surface backdrop-blur-xl border border-white/10 p-6 sm:p-7 text-white shadow-2xl shadow-black/50"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -81,7 +81,7 @@ const AuthModal = () => {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
-                className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-primary outline-none text-sm transition"
+                className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-beam/60 outline-none text-sm transition"
               />
             </div>
           )}
@@ -94,7 +94,7 @@ const AuthModal = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-primary outline-none text-sm transition"
+              className="w-full px-4 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-beam/60 outline-none text-sm transition"
             />
           </div>
 
@@ -108,7 +108,7 @@ const AuthModal = () => {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 minLength={6}
-                className="w-full pl-4 pr-11 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-primary outline-none text-sm transition"
+                className="w-full pl-4 pr-11 py-2.5 rounded-lg bg-white/5 border border-gray-700 focus:border-beam/60 outline-none text-sm transition"
               />
               <button
                 type="button"
@@ -128,7 +128,7 @@ const AuthModal = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="mt-1 w-full py-2.5 rounded-full bg-primary hover:bg-primary-dull transition font-medium cursor-pointer disabled:opacity-60 shadow-lg shadow-primary/30"
+            className="mt-1 w-full py-2.5 rounded-full bg-primary hover:bg-primary-dull text-on-accent transition font-medium cursor-pointer disabled:opacity-60 shadow-lg shadow-black/30"
           >
             {submitting
               ? "Please wait..."
@@ -150,7 +150,7 @@ const AuthModal = () => {
           <button
             type="button"
             onClick={() => handleOAuth("google")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-white text-black text-sm font-medium hover:bg-gray-100 transition cursor-pointer"
+            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#747775] bg-[#FFFFFF] text-[#1F1F1F] text-sm font-medium hover:bg-[#F2F2F2] transition cursor-pointer"
           >
             <FcGoogle className="w-5 h-5" />
             Google
@@ -158,7 +158,7 @@ const AuthModal = () => {
           <button
             type="button"
             onClick={() => handleOAuth("facebook")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#1877F2] text-white text-sm font-medium hover:bg-[#166fe5] transition cursor-pointer"
+            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#1877F2] text-[#FFFFFF] text-sm font-medium hover:bg-[#166fe5] transition cursor-pointer"
           >
             <FaFacebook className="w-5 h-5" />
             Facebook
@@ -173,7 +173,7 @@ const AuthModal = () => {
               setMode(mode === "login" ? "register" : "login");
               setShowPassword(false);
             }}
-            className="text-primary hover:underline cursor-pointer font-medium"
+            className="text-white underline underline-offset-4 decoration-white/40 hover:decoration-white cursor-pointer font-medium"
           >
             {mode === "login" ? "Sign up" : "Sign in"}
           </button>

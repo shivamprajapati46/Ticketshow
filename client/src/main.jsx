@@ -13,31 +13,25 @@ createRoot(document.getElementById("root")).render(
       toastOptions={{
         duration: 3200,
         style: {
-          background: "rgba(18, 19, 28, 0.95)",
-          color: "#f4f4f5",
-          border: "1px solid rgba(124, 58, 237, 0.35)",
+          background: "var(--color-surface)",
+          color: "var(--color-gray-100)",
+          border: "1px solid color-mix(in srgb, var(--color-white) 12%, transparent)",
           borderRadius: "14px",
           padding: "12px 16px",
           fontSize: "14px",
           backdropFilter: "blur(12px)",
-          boxShadow: "0 10px 30px rgba(0, 0, 0, 0.55)",
+          boxShadow: "0 10px 30px rgba(0, 0, 0, 0.25)",
         },
         success: {
           iconTheme: {
-            primary: "#7C3AED",
-            secondary: "#ffffff",
-          },
-          style: {
-            border: "1px solid rgba(124, 58, 237, 0.5)",
+            primary: "#34D399",
+            secondary: "#FFFFFF",
           },
         },
         error: {
           iconTheme: {
-            primary: "#7C3AED",
-            secondary: "#ffffff",
-          },
-          style: {
-            border: "1px solid rgba(124, 58, 237, 0.55)",
+            primary: "#F87171",
+            secondary: "#FFFFFF",
           },
         },
       }}

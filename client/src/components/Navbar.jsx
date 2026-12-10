@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
+import ThemeToggle from "./ThemeToggle";
 import {
   BellIcon,
   CheckCheckIcon,
@@ -19,6 +20,14 @@ const Navbar = () => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [imgError, setImgError] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const updateScrolled = () => setIsScrolled(window.scrollY > 8);
+    updateScrolled();
+    window.addEventListener("scroll", updateScrolled, { passive: true });
+    return () => window.removeEventListener("scroll", updateScrolled);
+  }, []);
 
   const navigate = useNavigate();
   const { axios, getToken, user, openAuthModal, logout, favoriteMovies, image_base_url } =
@@ -93,6 +102,13 @@ const Navbar = () => {
 
   return (
     <div className="fixed top-0 left-0 z-50 w-full flex items-center justify-between px-6 md:px-16 lg:px-36 py-5">
+      {/* Backdrop that fades in once the page scrolls, so content never shows through the bar */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-0 -z-10 bg-house/85 backdrop-blur-md border-b border-white/10 transition-opacity duration-200 ${
+          isScrolled ? "opacity-100" : "opacity-0"
+        }`}
+      />
       <Link to="/" className="max-md:flex-1">
         <BrandLogo />
       </Link>
@@ -101,7 +117,7 @@ const Navbar = () => {
         className={`max-md:absolute max-md:top-0 max-md:left-0 max-md:font-medium 
       max-md:text-lg z-50 flex flex-col md:flex-row items-center 
       max-md:justify-center gap-8 min-md:px-8  py-3 max-md:h-screen
-      min-md:rounded-full backdrop-blur bg-black/70  md:bg-white/10  md:border
+      min-md:rounded-full backdrop-blur max-md:bg-house/95 md:bg-white/10  md:border
       border-gray-300/20 overflow-hidden transition-[width] duration-300 ${isOpen ? "max-md:w-full" : "max-md:w-0"}`}
       >
         <XIcon
@@ -127,11 +143,12 @@ const Navbar = () => {
         )}
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3 sm:gap-4">
+        <ThemeToggle />
         {!user ? (
           <button
             onClick={openAuthModal}
-            className="px-4 py-1 sm:px-7 sm:py-2 bg-primary hover:bg-primary-dull transition rounded-full font-medium cursor-pointer"
+            className="px-4 py-1 sm:px-7 sm:py-2 bg-primary hover:bg-primary-dull text-on-accent transition rounded-full font-medium cursor-pointer"
           >
             Login
           </button>
@@ -146,19 +163,19 @@ const Navbar = () => {
                   setNotifOpen((prev) => !prev);
                 }}
                 aria-label="Notifications"
-                className="relative w-9 h-9 rounded-full bg-white/10 hover:bg-primary/20 border border-white/15 hover:border-primary/40 flex items-center justify-center text-gray-200 transition cursor-pointer"
+                className="relative w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 hover:border-white/40 flex items-center justify-center text-gray-200 transition cursor-pointer"
               >
                 <BellIcon className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-white text-[10px] font-bold flex items-center justify-center shadow">
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-on-accent text-xs font-bold flex items-center justify-center shadow">
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-3 w-80 max-w-[90vw] rounded-2xl bg-[#12131c]/95 backdrop-blur-xl border border-primary/30 shadow-2xl shadow-primary/15 py-2 text-sm text-gray-200 z-50 overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between bg-primary/5">
+                <div className="absolute right-0 mt-3 w-80 max-w-[90vw] rounded-2xl bg-surface/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 py-2 text-sm text-gray-200 z-50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between bg-white/[0.03]">
                     <span className="font-semibold text-white">
                       Notifications
                     </span>
@@ -166,7 +183,7 @@ const Navbar = () => {
                       <button
                         type="button"
                         onClick={handleMarkAllRead}
-                        className="flex items-center gap-1 text-[11px] text-primary hover:underline cursor-pointer"
+                        className="flex items-center gap-1 text-xs text-gray-200 hover:underline cursor-pointer"
                       >
                         <CheckCheckIcon className="w-3.5 h-3.5" />
                         Mark all read
@@ -185,15 +202,15 @@ const Navbar = () => {
                           key={n._id}
                           type="button"
                           onClick={() => handleNotificationClick(n)}
-                          className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-primary/10 transition cursor-pointer ${
-                            !n.isRead ? "bg-primary/5" : ""
+                          className={`w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-white/5 transition cursor-pointer ${
+                            !n.isRead ? "bg-white/[0.04]" : ""
                           }`}
                         >
                           {n.posterPath && (
                             <img
                               src={image_base_url + n.posterPath}
                               alt=""
-                              className="w-10 h-12 rounded-lg object-cover shrink-0 bg-[#181924]"
+                              className="w-10 h-12 rounded-lg object-cover shrink-0 bg-white/5"
                             />
                           )}
                           <div className="flex-1 min-w-0">
@@ -224,7 +241,7 @@ const Navbar = () => {
                   setNotifOpen(false);
                   setMenuOpen((prev) => !prev);
                 }}
-                className="w-9 h-9 rounded-full overflow-hidden border border-primary/60 ring-2 ring-primary/25 bg-gradient-to-br from-primary to-indigo-500 flex items-center justify-center text-sm font-semibold text-white cursor-pointer transition hover:scale-105"
+                className="w-9 h-9 rounded-full overflow-hidden border border-white/20 bg-white/10 flex items-center justify-center text-sm font-semibold text-white cursor-pointer transition hover:scale-105"
                 title={user.name}
               >
                 {user.image && !imgError ? (
@@ -241,8 +258,8 @@ const Navbar = () => {
               </button>
 
               {menuOpen && (
-                <div className="absolute right-0 mt-3 w-56 rounded-2xl bg-[#12131c]/95 backdrop-blur-xl border border-primary/30 shadow-2xl shadow-primary/15 py-2 text-sm text-gray-200 z-50 overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-white/10 bg-primary/5">
+                <div className="absolute right-0 mt-3 w-56 rounded-2xl bg-surface/95 backdrop-blur-xl border border-white/10 shadow-2xl shadow-black/50 py-2 text-sm text-gray-200 z-50 overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-white/10 bg-white/[0.03]">
                     <p className="font-medium text-white truncate">{user.name}</p>
                     <p className="text-xs text-gray-400 truncate mt-0.5">{user.email}</p>
                   </div>
@@ -252,9 +269,9 @@ const Navbar = () => {
                       setMenuOpen(false);
                       navigate("/my-bookings");
                     }}
-                    className="w-full px-4 py-2.5 flex items-center gap-2.5 hover:bg-primary/15 hover:text-white transition cursor-pointer text-left"
+                    className="w-full px-4 py-2.5 flex items-center gap-2.5 hover:bg-white/10 hover:text-white transition cursor-pointer text-left"
                   >
-                    <TicketPlus className="w-4 h-4 text-primary" />
+                    <TicketPlus className="w-4 h-4 text-gray-400" />
                     My Bookings
                   </button>
 
@@ -264,9 +281,9 @@ const Navbar = () => {
                         setMenuOpen(false);
                         navigate("/admin");
                       }}
-                      className="w-full px-4 py-2.5 flex items-center gap-2.5 hover:bg-primary/15 hover:text-white transition cursor-pointer text-left"
+                      className="w-full px-4 py-2.5 flex items-center gap-2.5 hover:bg-white/10 hover:text-white transition cursor-pointer text-left"
                     >
-                      <ShieldCheck className="w-4 h-4 text-primary" />
+                      <ShieldCheck className="w-4 h-4 text-gray-400" />
                       Admin Dashboard
                     </button>
                   )}
@@ -278,7 +295,7 @@ const Navbar = () => {
                       setMenuOpen(false);
                       logout();
                     }}
-                    className="w-full px-4 py-2.5 flex items-center gap-2.5 text-violet-300 hover:bg-primary/15 hover:text-primary transition cursor-pointer text-left"
+                    className="w-full px-4 py-2.5 flex items-center gap-2.5 text-gray-300 hover:bg-white/10 hover:text-white transition cursor-pointer text-left"
                   >
                     <LogOut className="w-4 h-4" />
                     Logout

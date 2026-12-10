@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { SearchIcon, SparklesIcon, XIcon } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import MovieCard from "./../components/MovieCard";
-import BlureCircle from "./../components/BlureCircle";
 import Loading from "./../components/Loading";
+import SearchField from "./../components/SearchField";
+import PageHeader, { EmptyState, MOVIE_GRID, PAGE_PADDING } from "./../components/PageHeader";
 import { useAppContext } from "./../context/AppContext";
 
 const Movies = () => {
+  const navigate = useNavigate();
   const { axios, shows } = useAppContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("search") || "");
@@ -56,61 +57,55 @@ const Movies = () => {
     }
   };
 
-  return shows.length > 0 ? (
-    <div className="relative px-4 sm:px-6 lg:px-36 lg:py-32 py-24 overflow-hidden min-h-screen">
-      <BlureCircle top="150px" left="-60px" />
-      <BlureCircle bottom="120px" right="-60px" />
-
-      <div className="flex flex-wrap items-end justify-between gap-4 my-6">
-        <div>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/15 border border-primary/30 text-primary text-xs font-medium">
-            <SparklesIcon className="w-3.5 h-3.5" />
-            Now In Theaters
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-semibold text-white mt-2">
-            Now Showing
-          </h1>
-        </div>
-
-        <div className="relative w-full sm:w-72">
-          <SearchIcon className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => handleQueryChange(e.target.value)}
-            placeholder="Search movie by name..."
-            className="w-full pl-10 pr-9 py-2 rounded-full bg-white/5 border border-white/15 focus:border-primary text-sm text-white outline-none transition"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => handleQueryChange("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white cursor-pointer"
-              aria-label="Clear search"
-            >
-              <XIcon className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+  if (shows.length === 0) {
+    return (
+      <div className={`${PAGE_PADDING} flex items-center justify-center`}>
+        <EmptyState
+          title="No shows scheduled yet"
+          body="New showtimes are added regularly. See what's coming to theaters in the meantime."
+          actionLabel="See upcoming releases"
+          onAction={() => {
+            navigate("/upcoming");
+            scrollTo(0, 0);
+          }}
+        />
       </div>
+    );
+  }
+
+  const trimmedQuery = query.trim();
+  const summary =
+    trimmedQuery && !searching && !notFound
+      ? `${results.length} ${results.length === 1 ? "film matches" : "films match"} "${trimmedQuery}"`
+      : `${shows.length} ${shows.length === 1 ? "film" : "films"} with upcoming showtimes`;
+
+  return (
+    <div className={PAGE_PADDING}>
+      <PageHeader title="Now showing" summary={summary}>
+        <SearchField
+          value={query}
+          onChange={handleQueryChange}
+          label="Search movies"
+          placeholder="Search by title"
+        />
+      </PageHeader>
 
       {searching ? (
         <Loading variant="cards" />
       ) : notFound || results.length === 0 ? (
-        <div className="py-20 text-center text-gray-400">
-          Movie not found for "{query}".
-        </div>
+        <EmptyState
+          title={`Nothing showing called "${trimmedQuery}"`}
+          body="Check the spelling, or clear the search to see every film."
+          actionLabel="Clear search"
+          onAction={() => handleQueryChange("")}
+        />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div className={MOVIE_GRID}>
           {results.map((movie) => (
             <MovieCard movie={movie} key={movie._id} />
           ))}
         </div>
       )}
-    </div>
-  ) : (
-    <div className="flex flex-col items-center justify-center h-screen">
-      <h1 className="text-3xl font-bold text-center">No movies Available</h1>
     </div>
   );
 };

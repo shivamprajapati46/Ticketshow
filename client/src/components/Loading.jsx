@@ -2,21 +2,16 @@ import React, { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 const ShimmerCards = ({ count = 8 }) => (
-  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 w-full">
+  <div
+    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-5 gap-y-10 w-full"
+    role="status"
+    aria-label="Loading films"
+  >
     {Array.from({ length: count }).map((_, i) => (
-      <div
-        key={i}
-        className="flex flex-col bg-gray-800/60 border border-white/10 rounded-2xl overflow-hidden"
-      >
-        <div className="aspect-video w-full shimmer" />
-        <div className="p-4 space-y-3">
-          <div className="h-4 w-3/4 rounded shimmer" />
-          <div className="h-3 w-1/2 rounded shimmer" />
-          <div className="space-y-2 pt-1">
-            <div className="h-2.5 w-full rounded shimmer" />
-            <div className="h-2.5 w-5/6 rounded shimmer" />
-          </div>
-        </div>
+      <div key={i} aria-hidden="true">
+        <div className="aspect-[2/3] w-full rounded-lg shimmer" />
+        <div className="h-5 w-3/4 mt-3 rounded shimmer" />
+        <div className="h-3.5 w-1/2 mt-2 rounded shimmer" />
       </div>
     ))}
   </div>

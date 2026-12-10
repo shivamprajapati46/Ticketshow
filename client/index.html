@@ -5,6 +5,17 @@
     <link rel="icon" type="image/svg+xml" href="src/assets/favicon.svg"  />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>TicketShow — Book Movie Tickets</title>
+    <script>
+      // Apply the saved theme (or the device setting) before first paint to avoid a flash.
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem("theme"); } catch (e) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

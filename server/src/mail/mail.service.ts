@@ -64,7 +64,7 @@ export class MailService {
           <p style="margin: 6px 0;"><strong>Movie:</strong> ${data.movieTitle}</p>
           <p style="margin: 6px 0;"><strong>Showtime:</strong> ${formattedDate}</p>
           <p style="margin: 6px 0;"><strong>Seats:</strong> ${data.seats.join(', ')} (${data.seats.length} ticket${data.seats.length > 1 ? 's' : ''})</p>
-          <p style="margin: 6px 0;"><strong>Total Paid:</strong> $${data.amount}</p>
+          <p style="margin: 6px 0;"><strong>Total Paid:</strong> ₹${Number(data.amount).toLocaleString('en-IN')}</p>
           <p style="margin: 6px 0; color: #9ca3af; font-size: 12px;"><strong>Booking ID:</strong> ${data.bookingId}</p>
         </div>
         <p style="color: #9ca3af; font-size: 13px;">Enjoy the show!<br/>TicketShow Team</p>

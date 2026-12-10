@@ -1,3 +1,4 @@
+import { CURRENCY } from "../lib/currency";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -24,7 +25,7 @@ const SeatLayout = () => {
 
   const navigate = useNavigate();
   const { axios, getToken, user } = useAppContext();
-  const currency = import.meta.env.VITE_CURRENCY || "$";
+  const currency = CURRENCY;
 
   const totalAmount = selectedTime
     ? selectedSeats.reduce((sum, seatId) => sum + getSeatPrice(selectedTime, seatId), 0)

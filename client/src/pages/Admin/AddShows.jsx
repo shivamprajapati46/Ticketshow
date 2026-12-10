@@ -1,3 +1,4 @@
+import { CURRENCY } from "../../lib/currency";
 import React, { useEffect, useState } from "react";
 import Loading from "./../../components/Loading";
 import Title from "./../../components/admin/Title";
@@ -23,7 +24,7 @@ const formatDateISO = (offsetDays = 0) => {
 };
 
 const AddShows = () => {
-  const currency = import.meta.env.VITE_CURRENCY || "$";
+  const currency = CURRENCY;
   const { axios, getToken, user, image_base_url } = useAppContext();
 
   const [nowPlayingMovies, setNowPlayingMovies] = useState([]);

@@ -1,3 +1,4 @@
+import { CURRENCY } from "../../lib/currency";
 import React, { useEffect, useState } from "react";
 import {
   PlayCircleIcon,
@@ -16,7 +17,7 @@ import { toast } from "react-hot-toast";
 
 const Dashboard = () => {
   const { axios, getToken, user, image_base_url } = useAppContext();
-  const currency = import.meta.env.VITE_CURRENCY || "$";
+  const currency = CURRENCY;
 
   const [analytics, setAnalytics] = useState({
     summary: {
@@ -89,7 +90,7 @@ const Dashboard = () => {
     },
     {
       title: "Total Revenue",
-      value: `${currency}${summary.totalRevenue.toLocaleString()}`,
+      value: `${currency}${summary.totalRevenue.toLocaleString("en-IN")}`,
       icon: FaRupeeSign,
     },
     {
@@ -248,7 +249,7 @@ const Dashboard = () => {
                   </td>
                   <td className="p-3 font-medium">
                     {currency}
-                    {movie.revenue.toLocaleString()}
+                    {movie.revenue.toLocaleString("en-IN")}
                   </td>
                 </tr>
               ))
@@ -312,7 +313,7 @@ const Dashboard = () => {
                   </td>
                   <td className="p-3 font-medium">
                     {currency}
-                    {show.revenue.toLocaleString()}
+                    {show.revenue.toLocaleString("en-IN")}
                   </td>
                 </tr>
               ))

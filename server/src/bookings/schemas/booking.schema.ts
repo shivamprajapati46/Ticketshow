@@ -25,6 +25,10 @@ export class Booking {
 
   @Prop({ type: String, default: '' })
   paymentLink?: string | null;
+
+  // Set when theatre staff scan the entry QR, so a code can only be used once
+  @Prop({ type: Date, default: null })
+  checkedInAt?: Date | null;
 }
 
 export const BookingSchema = SchemaFactory.createForClass(Booking);

@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
 import { Booking } from '../bookings/schemas/booking.schema';
+import { createEntryCode } from '../bookings/entry-code';
 import { Movie } from '../shows/schemas/movie.schema';
 import { User } from './schemas/user.schema';
 
@@ -23,7 +24,15 @@ export class UsersService {
       })
       .sort({ createdAt: -1 });
 
-    return { success: true, bookings };
+    // Paid tickets carry the code shown as the entry QR at the theatre
+    const withEntryCodes = bookings.map((booking) => {
+      const plain = booking.toObject();
+      return booking.isPaid
+        ? { ...plain, entryCode: createEntryCode(booking._id.toString()) }
+        : plain;
+    });
+
+    return { success: true, bookings: withEntryCodes };
   }
 
   async updateFavorite(userId: string, movieId: string) {

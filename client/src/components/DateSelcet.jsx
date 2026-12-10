@@ -62,14 +62,14 @@ const DateSelcet = ({ dateTime, id }) => {
                 onClick={() => setSelected(date)}
                 className={`flex flex-col items-center justify-center w-14 h-14 rounded-lg text-sm leading-tight cursor-pointer transition-all duration-200 ${
                   isSelected
-                    ? "bg-primary text-white shadow-md shadow-primary/40"
-                    : "bg-[#14151c] border border-primary/60 text-gray-200 hover:border-primary"
+                    ? "bg-primary text-on-accent shadow-md shadow-black/30"
+                    : "bg-surface border border-primary/60 text-gray-200 hover:border-primary"
                 }`}
               >
                 <span className="font-semibold">
                   {new Date(date).getDate()}
                 </span>
-                <span className="text-[11px] uppercase text-gray-300">
+                <span className="text-xs uppercase text-gray-300">
                   {new Date(date).toLocaleDateString("en-US", {
                     month: "short",
                   })}
@@ -97,7 +97,7 @@ const DateSelcet = ({ dateTime, id }) => {
       <button
         type="button"
         onClick={onBookHandler}
-        className="mt-5 mx-auto block bg-primary hover:bg-primary-dull text-white px-8 py-2.5 rounded-full text-sm font-medium transition-all cursor-pointer shadow-md shadow-primary/30 active:scale-95"
+        className="mt-5 mx-auto block bg-primary hover:bg-primary-dull text-on-accent px-8 py-2.5 rounded-full text-sm font-medium transition-all cursor-pointer shadow-md shadow-black/30 active:scale-95"
       >
         Book Now
       </button>

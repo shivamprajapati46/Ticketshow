@@ -1,28 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowRightIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ClockIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import toast from "react-hot-toast";
 import Loading from "./../components/Loading";
 import isoTimeFormate from "./../lib/isoTimeFormate";
-import BlureCircle from "./../components/BlureCircle";
 import { useAppContext } from "./../context/AppContext";
+import { SEAT_TIERS, getSeatPrice, getTierForSeat, getTierPrice, tierRowRange } from "./../lib/seatTiers";
 
-const MAX_SIDEBAR_DATES = 3;
+const MAX_SIDEBAR_DATES = 4;
+const SEATS_PER_ROW = 9;
+const MAX_SEATS = 5;
+
+const formatDay = (date, options) => new Date(date).toLocaleDateString("en-US", options);
 
 const SeatLayout = () => {
-  const groupRows = [
-    ["A", "B"],
-    ["C", "D"],
-    ["E", "F"],
-    ["G", "H"],
-    ["I", "J"],
-  ];
-
   const { id, date } = useParams();
   const [selectedDate, setSelectedDate] = useState(date);
   const [dateStartIdx, setDateStartIdx] = useState(0);
@@ -35,24 +26,8 @@ const SeatLayout = () => {
   const { axios, getToken, user } = useAppContext();
   const currency = import.meta.env.VITE_CURRENCY || "$";
 
-  const getSeatPrice = (showItem, seatId) => {
-    const basePrice = showItem?.showPrice || 0;
-    const tiers = showItem?.tierPrices;
-    const row = seatId.charAt(0).toUpperCase();
-    if (["A", "B", "C"].includes(row)) {
-      return Math.round(tiers?.silver ?? basePrice);
-    }
-    if (["D", "E", "F", "G"].includes(row)) {
-      return Math.round(tiers?.gold ?? basePrice * 1.3);
-    }
-    return Math.round(tiers?.platinum ?? basePrice * 1.6);
-  };
-
   const totalAmount = selectedTime
-    ? selectedSeats.reduce(
-        (sum, s) => sum + getSeatPrice(selectedTime, s),
-        0,
-      )
+    ? selectedSeats.reduce((sum, seatId) => sum + getSeatPrice(selectedTime, seatId), 0)
     : 0;
 
   const getShow = async () => {
@@ -61,88 +36,49 @@ const SeatLayout = () => {
       if (data.success) {
         setShow(data);
       }
-    } catch (error) {}
+    } catch (error) {
+      console.error("Show load error:", error);
+    }
   };
 
   const handleSeatClick = (seatId) => {
     if (!selectedTime) {
-      return toast("Please select time first");
-    }
-    if (!selectedSeats.includes(seatId) && selectedSeats.length > 4) {
-      return toast("You can only select 5 seats");
+      return toast("Choose a showtime first");
     }
     if (occupiedSeats.includes(seatId)) {
-      return toast("This seat is already booked");
+      return toast("That seat is already booked");
+    }
+    if (!selectedSeats.includes(seatId) && selectedSeats.length >= MAX_SEATS) {
+      return toast(`You can book up to ${MAX_SEATS} seats at a time`);
     }
     setSelectedSeats((prev) =>
-      prev.includes(seatId)
-        ? prev.filter((seat) => seat !== seatId)
-        : [...prev, seatId],
-    );
-  };
-
-  const renderSeats = (row, count = 9) => {
-    return (
-      <div
-        key={row}
-        className="flex items-center justify-center gap-1 sm:gap-1.5 mt-1.5"
-      >
-        <span className="w-3.5 text-[10px] text-gray-500 font-medium text-right mr-0.5">
-          {row}
-        </span>
-        {Array.from({ length: count }, (_, i) => {
-          const seatId = `${row}${i + 1}`;
-          const isOccupied = occupiedSeats.includes(seatId);
-          const isSelected = selectedSeats.includes(seatId);
-          return (
-            <button
-              key={seatId}
-              type="button"
-              disabled={isOccupied}
-              onClick={() => handleSeatClick(seatId)}
-              className={`h-7 w-7 sm:h-8 sm:w-8 rounded-md border text-[10px] font-medium transition-all duration-150 ${
-                isOccupied
-                  ? "bg-purple-900/50 border-purple-400/35 text-purple-200/50 cursor-not-allowed line-through"
-                  : isSelected
-                    ? "bg-primary border-primary text-white shadow-md shadow-primary/40 scale-105 cursor-pointer"
-                    : "bg-[#13141c] border-primary/45 text-gray-200 hover:border-primary hover:bg-primary/20 cursor-pointer"
-              }`}
-            >
-              {seatId}
-            </button>
-          );
-        })}
-      </div>
+      prev.includes(seatId) ? prev.filter((seat) => seat !== seatId) : [...prev, seatId],
     );
   };
 
   const getOccupiedSeats = async () => {
     try {
       const token = await getToken();
-      const { data } = await axios.get(
-        `/bookings/seats/${selectedTime.showId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+      const { data } = await axios.get(`/bookings/seats/${selectedTime.showId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
         },
-      );
+      });
 
       if (data.success) {
         setOccupiedSeats(data.occupiedSeats);
       } else {
         toast.error(data.message);
       }
-    } catch (error) {
-      toast.error("Cannot load booked seats");
+    } catch {
+      toast.error("Couldn't load booked seats. Refresh to try again.");
     }
   };
 
   const bookTickets = async () => {
     try {
-      if (!user) return toast.error("Please login to proceed");
-      if (!selectedTime || !selectedSeats.length)
-        return toast.error("Please select a time and seats");
+      if (!user) return toast.error("Log in to book seats");
+      if (!selectedTime || !selectedSeats.length) return toast.error("Choose a showtime and at least one seat");
 
       const { data } = await axios.post(
         "/bookings/create",
@@ -164,6 +100,14 @@ const SeatLayout = () => {
     }
   };
 
+  const chooseDate = (d) => {
+    setSelectedDate(d);
+    setSelectedTime(null);
+    setSelectedSeats([]);
+    setOccupiedSeats([]);
+    navigate(`/movies/${id}/${d}`, { replace: true });
+  };
+
   useEffect(() => {
     setSelectedDate(date);
     setSelectedTime(null);
@@ -181,134 +125,136 @@ const SeatLayout = () => {
     }
   }, [selectedTime]);
 
-  const allDates = Object.keys(show?.dateTime || {});
-  const visibleDates = allDates.slice(
-    dateStartIdx,
-    dateStartIdx + MAX_SIDEBAR_DATES,
-  );
-  const timingsForDate = show?.dateTime?.[selectedDate] || [];
+  if (!show) {
+    return <Loading />;
+  }
 
-  return show ? (
-    <div className="flex flex-col md:flex-row items-start gap-6 lg:gap-8 px-4 md:px-10 lg:px-16 xl:px-24 py-28 md:pt-36">
-      {/* Left Sidebar (scrolls naturally with the seat chart) */}
-      <div className="w-full md:w-72 shrink-0 bg-primary/10 border border-primary/20 rounded-2xl py-6 h-fit shadow-xl backdrop-blur-sm">
-        {/* Choose Date */}
-        <div className="px-5 pb-5 border-b border-primary/20">
+  const allDates = Object.keys(show.dateTime || {});
+  const visibleDates = allDates.slice(dateStartIdx, dateStartIdx + MAX_SIDEBAR_DATES);
+  const timingsForDate = show.dateTime?.[selectedDate] || [];
+  const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam";
+
+  const renderSeat = (seatId, tier) => {
+    const isOccupied = occupiedSeats.includes(seatId);
+    const isSelected = selectedSeats.includes(seatId);
+    const price = selectedTime ? `, ${currency}${getSeatPrice(selectedTime, seatId)}` : "";
+    const status = isOccupied ? ", booked" : "";
+
+    let stateClasses = `bg-transparent ${tier.border} text-gray-300 ${tier.hover} cursor-pointer`;
+    if (isOccupied) {
+      stateClasses = "bg-white/[0.04] border-transparent text-gray-600 line-through cursor-not-allowed";
+    } else if (isSelected) {
+      stateClasses = `seat-picked ${tier.selected} text-house font-semibold cursor-pointer`;
+    }
+
+    return (
+      <button
+        key={seatId}
+        type="button"
+        disabled={isOccupied}
+        aria-pressed={isSelected}
+        aria-label={`Seat ${seatId}, ${tier.name}${price}${status}`}
+        onClick={() => handleSeatClick(seatId)}
+        className={`w-7 h-8 sm:w-9 sm:h-9 rounded-t-lg rounded-b-sm border text-xs tabular-nums transition-colors ${stateClasses} ${focusRing}`}
+      >
+        {seatId}
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex flex-col lg:flex-row items-start gap-8 lg:gap-12 px-4 sm:px-8 md:px-16 lg:px-24 xl:px-36 pt-28 pb-24">
+      {/* Showtime picker */}
+      <aside className="w-full lg:w-80 shrink-0 lg:sticky lg:top-28">
+        <p className="text-sm text-gray-400">Booking seats for</p>
+        <h1 className="font-marquee text-4xl sm:text-5xl font-bold leading-[0.95] text-white text-balance mt-1">
+          {show.movie?.title}
+        </h1>
+
+        <section className="mt-8" aria-labelledby="date-heading">
           <div className="flex items-center justify-between">
-            <p className="text-base font-semibold text-white">Choose Date</p>
-            {selectedDate && (
-              <span className="text-[11px] text-primary font-medium">
-                {new Date(selectedDate).toLocaleDateString("en-US", {
-                  weekday: "short",
-                  day: "numeric",
-                  month: "short",
-                })}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 mt-4">
-            <button
-              type="button"
-              disabled={dateStartIdx <= 0}
-              onClick={() => setDateStartIdx((i) => Math.max(0, i - 1))}
-              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition shrink-0"
-              aria-label="Previous dates"
-            >
-              <ChevronLeftIcon className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center justify-center gap-2.5 flex-1">
-              {visibleDates.map((d) => {
-                const isSelected = selectedDate === d;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => {
-                      setSelectedDate(d);
-                      setSelectedTime(null);
-                      setSelectedSeats([]);
-                      setOccupiedSeats([]);
-                      navigate(`/movies/${id}/${d}`, { replace: true });
-                    }}
-                    className={`flex flex-col items-center justify-center w-14 h-14 rounded-lg text-sm leading-tight cursor-pointer transition-all duration-200 ${
-                      isSelected
-                        ? "bg-primary text-white shadow-md shadow-primary/40"
-                        : "bg-[#14151c] border border-primary/60 text-gray-200 hover:border-primary"
-                    }`}
-                  >
-                    <span className="font-semibold">
-                      {new Date(d).getDate()}
-                    </span>
-                    <span className="text-[10px] uppercase text-gray-300">
-                      {new Date(d).toLocaleDateString("en-US", {
-                        month: "short",
-                      })}
-                    </span>
-                  </button>
-                );
-              })}
+            <h2 id="date-heading" className="text-base font-medium text-white">
+              Date
+            </h2>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                disabled={dateStartIdx <= 0}
+                onClick={() => setDateStartIdx((i) => Math.max(0, i - 1))}
+                className={`w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-colors ${focusRing}`}
+                aria-label="Earlier dates"
+              >
+                <ChevronLeftIcon className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={dateStartIdx + MAX_SIDEBAR_DATES >= allDates.length}
+                onClick={() =>
+                  setDateStartIdx((i) => Math.min(allDates.length - MAX_SIDEBAR_DATES, i + 1))
+                }
+                className={`w-8 h-8 flex items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-colors ${focusRing}`}
+                aria-label="Later dates"
+              >
+                <ChevronRightIcon className="w-4 h-4" />
+              </button>
             </div>
-
-            <button
-              type="button"
-              disabled={dateStartIdx + MAX_SIDEBAR_DATES >= allDates.length}
-              onClick={() =>
-                setDateStartIdx((i) =>
-                  Math.min(allDates.length - MAX_SIDEBAR_DATES, i + 1),
-                )
-              }
-              className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed transition shrink-0"
-              aria-label="Next dates"
-            >
-              <ChevronRightIcon className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Select Time */}
-        <div className="px-5 pt-5">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-base font-semibold text-white">Select Time</p>
-            <span className="text-xs text-gray-400">
-              {timingsForDate.length} show{timingsForDate.length !== 1 ? "s" : ""}
-            </span>
           </div>
 
+          <div className="grid grid-cols-4 gap-2 mt-3">
+            {visibleDates.map((d) => {
+              const isSelected = selectedDate === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => chooseDate(d)}
+                  className={`flex flex-col items-center py-2.5 rounded-lg border cursor-pointer transition-colors ${focusRing} ${
+                    isSelected
+                      ? "bg-primary border-primary text-on-accent"
+                      : "border-white/10 text-gray-300 hover:border-white/30"
+                  }`}
+                >
+                  <span className="text-xs">{formatDay(d, { weekday: "short" })}</span>
+                  <span className="font-marquee text-2xl font-bold leading-none mt-0.5">
+                    {new Date(d).getDate()}
+                  </span>
+                  <span className="text-xs">{formatDay(d, { month: "short" })}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="mt-8" aria-labelledby="time-heading">
+          <h2 id="time-heading" className="text-base font-medium text-white">
+            Showtime
+          </h2>
           {timingsForDate.length === 0 ? (
-            <p className="text-xs text-gray-400 py-2">
-              No timings available for this date.
-            </p>
+            <p className="mt-3 text-sm text-gray-400">No showtimes on this date. Try another day.</p>
           ) : (
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2 mt-3">
               {timingsForDate.map((item) => {
                 const isActive = selectedTime?.showId === item.showId;
                 return (
                   <button
                     key={item.showId}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => {
                       setSelectedTime(item);
                       setSelectedSeats([]);
                     }}
-                    className={`flex flex-col items-start gap-1 px-3 py-2.5 rounded-xl border text-left cursor-pointer transition-all duration-200 ${
+                    className={`flex flex-col items-center py-2.5 rounded-lg border cursor-pointer transition-colors ${focusRing} ${
                       isActive
-                        ? "bg-primary border-primary text-white shadow-md shadow-primary/35"
-                        : "bg-[#14151c] border-primary/40 text-gray-200 hover:border-primary hover:bg-primary/10"
+                        ? "bg-primary border-primary text-on-accent"
+                        : "border-white/10 text-gray-200 hover:border-white/30"
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 text-xs font-semibold">
-                      <ClockIcon className="w-3.5 h-3.5 shrink-0" />
-                      {isoTimeFormate(item.time)}
-                    </span>
+                    <span className="text-sm font-medium tabular-nums">{isoTimeFormate(item.time)}</span>
                     {item.showPrice && (
-                      <span
-                        className={`text-[10px] ${
-                          isActive ? "text-white/80" : "text-gray-400"
-                        }`}
-                      >
-                        From {currency}
+                      <span className={`text-xs ${isActive ? "text-on-accent/80" : "text-gray-400"}`}>
+                        from {currency}
                         {Math.round(item.showPrice)}
                       </span>
                     )}
@@ -317,125 +263,103 @@ const SeatLayout = () => {
               })}
             </div>
           )}
-        </div>
-      </div>
+        </section>
+      </aside>
 
-      {/* Right: Seat Chart */}
-      <div className="relative flex-1 w-full flex flex-col items-center bg-white/[0.02] border border-white/10 rounded-2xl p-5 sm:p-8 overflow-hidden">
-        <BlureCircle top="-100" left="-100" />
-        <BlureCircle bottom="0" right="0" />
-
-        <h1 className="text-2xl font-semibold text-white">Select Your Seat</h1>
-
-        {/* Glowing Curved Cinema Screen */}
-        <div className="w-full max-w-md mt-6 flex flex-col items-center">
-          <svg viewBox="0 0 400 36" className="w-full h-8 overflow-visible">
-            <defs>
-              <linearGradient id="screenGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="rgba(124,58,237,0.1)" />
-                <stop offset="50%" stopColor="#7C3AED" />
-                <stop offset="100%" stopColor="rgba(124,58,237,0.1)" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M 20 28 Q 200 2 380 28"
-              fill="none"
-              stroke="url(#screenGrad)"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-          </svg>
+      {/* Auditorium */}
+      <section className="flex-1 w-full min-w-0" aria-label="Seat map">
+        <div className="relative max-w-xl mx-auto">
+          <div className="h-2 rounded-[50%] bg-beam/80 shadow-[0_0_40px_6px_rgba(238,241,246,0.25)]" />
+          <p className="mt-3 text-center text-xs text-gray-500">Screen</p>
         </div>
 
-        {/* Seat Legend */}
-        <div className="flex flex-wrap items-center justify-center gap-5 mt-5 text-xs text-gray-300">
+        <div className={`mt-8 flex flex-col items-center gap-6 transition-opacity ${selectedTime ? "" : "opacity-50"}`}>
+          {SEAT_TIERS.map((tier) => (
+            <div key={tier.id} className="flex flex-col items-center gap-1.5">
+              <p className="mb-1 text-sm">
+                <span className={`font-marquee text-lg font-bold ${tier.text}`}>{tier.name}</span>
+                <span className="text-gray-400">
+                  {" "}
+                  rows {tierRowRange(tier)}
+                  {selectedTime && `, ${currency}${getTierPrice(selectedTime, tier)} a seat`}
+                </span>
+              </p>
+              {tier.rows.map((row) => (
+                <div key={row} className="flex items-center gap-1 sm:gap-1.5">
+                  <span className="w-4 text-xs text-gray-500 text-right mr-1" aria-hidden="true">
+                    {row}
+                  </span>
+                  {Array.from({ length: SEATS_PER_ROW }, (_, i) => renderSeat(`${row}${i + 1}`, tier))}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 mt-8 text-sm text-gray-400">
           <span className="flex items-center gap-2">
-            <span className="w-4 h-4 rounded bg-[#13141c] border border-primary/50" />
+            <span className="w-4 h-4 rounded-t-md rounded-b-sm border border-gray-400/60" aria-hidden="true" />
             Available
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-4 h-4 rounded bg-primary shadow-sm shadow-primary/40" />
-            Selected
+            <span className="w-4 h-4 rounded-t-md rounded-b-sm bg-gray-300" aria-hidden="true" />
+            Your pick
           </span>
           <span className="flex items-center gap-2">
-            <span className="w-4 h-4 rounded bg-purple-900/50 border border-purple-400/35" />
+            <span className="w-4 h-4 rounded-t-md rounded-b-sm bg-white/10" aria-hidden="true" />
             Booked
           </span>
         </div>
 
-        {selectedTime?.showPrice && (
-          <div className="flex flex-wrap justify-center gap-2.5 text-xs text-gray-300 mt-4">
-            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10">
-              Silver (A–C): {currency}
-              {Math.round(selectedTime.tierPrices?.silver ?? selectedTime.showPrice)}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10">
-              Gold (D–G): {currency}
-              {Math.round(selectedTime.tierPrices?.gold ?? selectedTime.showPrice * 1.3)}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10">
-              Platinum (H–J): {currency}
-              {Math.round(selectedTime.tierPrices?.platinum ?? selectedTime.showPrice * 1.6)}
-            </span>
-          </div>
-        )}
-
-        {/* Full-Width Seat Chart (no horizontal scrollbar) */}
-        <div className="w-full mt-8 flex flex-col items-center text-xs text-gray-300">
-          <div className="grid grid-cols-1 gap-1.5 mb-5">
-            {groupRows[0].map((row) => renderSeats(row))}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
-            {groupRows.slice(1).map((group, idx) => (
-              <div key={idx} className="space-y-1.5">
-                {group.map((row) => renderSeats(row))}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Summary & Centered Checkout */}
-        <div className="mt-8 pt-6 border-t border-white/10 w-full flex flex-col items-center justify-center gap-4 text-center">
-          <div className="text-sm text-gray-300">
-            {selectedSeats.length > 0 ? (
-              <>
-                <p>
-                  Selected:{" "}
-                  <span className="font-semibold text-white">
-                    {selectedSeats.join(", ")}
-                  </span>
-                </p>
-                {selectedTime?.showPrice && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    Total Amount:{" "}
-                    <span className="text-primary font-semibold text-base">
-                      {currency}
-                      {totalAmount}
+        {/* Summary */}
+        <div className="mt-10 max-w-xl mx-auto border-t border-white/10 pt-6">
+          {selectedSeats.length > 0 ? (
+            <ul className="flex flex-col gap-1.5 text-sm" aria-live="polite">
+              {selectedSeats.map((seatId) => {
+                const tier = getTierForSeat(seatId);
+                return (
+                  <li key={seatId} className="flex justify-between gap-4">
+                    <span className="text-gray-200">
+                      Seat {seatId} <span className={tier.text}>{tier.name}</span>
                     </span>
-                  </p>
-                )}
-              </>
-            ) : (
-              <p className="text-gray-400">
-                Select a showtime and pick up to 5 seats
-              </p>
-            )}
-          </div>
+                    <span className="tabular-nums text-gray-300">
+                      {currency}
+                      {getSeatPrice(selectedTime, seatId)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-gray-400" aria-live="polite">
+              {selectedTime
+                ? `Pick up to ${MAX_SEATS} seats on the map.`
+                : "Choose a showtime to see which seats are free."}
+            </p>
+          )}
 
-          <button
-            onClick={bookTickets}
-            className="mx-auto flex items-center justify-center gap-2 px-9 py-3 text-sm bg-primary hover:bg-primary-dull transition rounded-full font-medium cursor-pointer shadow-lg shadow-primary/30 active:scale-95"
-          >
-            Proceed to Checkout
-            <ArrowRightIcon strokeWidth={2.5} className="w-4 h-4" />
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-4 mt-6">
+            <p className="text-gray-300">
+              Total{" "}
+              <span className="font-marquee text-3xl font-bold text-white tabular-nums ml-1">
+                {currency}
+                {totalAmount}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={bookTickets}
+              disabled={selectedSeats.length === 0}
+              className={`px-8 py-3 rounded-full bg-primary hover:bg-primary-dull text-on-accent font-medium transition cursor-pointer active:scale-[0.97] disabled:bg-white/10 disabled:text-gray-500 disabled:cursor-not-allowed disabled:active:scale-100 ${focusRing}`}
+            >
+              {selectedSeats.length > 1 ? `Pay for ${selectedSeats.length} seats` : "Pay for seat"}
+            </button>
+          </div>
+          <p className="mt-3 text-xs text-gray-500">
+            Seats are held for 10 minutes while you pay.
+          </p>
         </div>
-      </div>
-    </div>
-  ) : (
-    <div>
-      <Loading />
+      </section>
     </div>
   );
 };

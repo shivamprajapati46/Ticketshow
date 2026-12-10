@@ -1,14 +1,74 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  FilmIcon,
-  PlayIcon,
-  SparklesIcon,
-  StarIcon,
-  TicketIcon,
-} from "lucide-react";
+import { StarIcon } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
+import timeFormat from "../lib/timeFormate";
+import { SEAT_TIERS, tierRowRange } from "../lib/seatTiers";
+
+const SEATS_PER_SIDE = 7;
+const ROW_STAGGER_MS = 90;
+
+const SeatMap = () => {
+  const [focusedTier, setFocusedTier] = useState(null);
+  let rowIndex = 0;
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-start gap-6 sm:gap-10">
+      <div aria-hidden="true" className="flex flex-col gap-4">
+        {SEAT_TIERS.map((tier) => {
+          const dimmed = focusedTier && focusedTier !== tier.id;
+          return (
+            <div
+              key={tier.id}
+              className={`flex flex-col gap-1.5 transition-opacity duration-300 ${dimmed ? "opacity-20" : "opacity-100"}`}
+            >
+              {tier.rows.map((row) => {
+                const delay = rowIndex++ * ROW_STAGGER_MS + 300;
+                return (
+                  <div
+                    key={row}
+                    className="seat-row flex items-center gap-3"
+                    style={{ animationDelay: `${delay}ms` }}
+                  >
+                    <span className="w-3 text-xs text-gray-500 tabular-nums">{row}</span>
+                    <div className="flex gap-1">
+                      {Array.from({ length: SEATS_PER_SIDE }).map((_, i) => (
+                        <span key={i} className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-t-[4px] rounded-b-[1px] ${tier.swatch}`} />
+                      ))}
+                    </div>
+                    <div className="flex gap-1 ml-2 sm:ml-3">
+                      {Array.from({ length: SEATS_PER_SIDE }).map((_, i) => (
+                        <span key={i} className={`w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-t-[4px] rounded-b-[1px] ${tier.swatch}`} />
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+
+      <ul className="flex sm:flex-col gap-2 sm:gap-3" aria-label="Seat tiers">
+        {SEAT_TIERS.map((tier) => (
+          <li key={tier.id}>
+            <button
+              type="button"
+              aria-pressed={focusedTier === tier.id}
+              onClick={() => setFocusedTier((current) => (current === tier.id ? null : tier.id))}
+              className="text-left px-2 py-1.5 -mx-2 rounded-md cursor-pointer hover:bg-white/5 transition-colors focus-visible:outline-2 focus-visible:outline-beam"
+            >
+              <span className={`font-marquee block text-xl font-bold ${tier.text}`}>{tier.name}</span>
+              <span className="block text-xs text-gray-400">
+                Rows {tierRowRange(tier)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
 
 const HeroSection = () => {
   const navigate = useNavigate();
@@ -16,197 +76,116 @@ const HeroSection = () => {
   const [activeIndex, setActiveIndex] = useState(0);
 
   const featuredMovies = shows.slice(0, 5);
-
-  useEffect(() => {
-    if (featuredMovies.length <= 1) return;
-    const timer = setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % featuredMovies.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [featuredMovies.length]);
-
   const activeMovie = featuredMovies[activeIndex];
 
+  const goTo = (path) => {
+    navigate(path);
+    scrollTo(0, 0);
+  };
+
   return (
-    <section className="relative min-h-screen flex items-center px-6 md:px-16 lg:px-36 pt-28 pb-16 overflow-hidden">
-      {/* Animated Motion Background Orbs & Grid */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div
-          className="absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, rgba(167,139,250,0.4) 1px, transparent 1px), linear-gradient(to bottom, rgba(167,139,250,0.4) 1px, transparent 1px)",
-            backgroundSize: "56px 56px",
-          }}
-        />
-        <div className="animate-float-slow absolute -top-24 -left-20 w-96 h-96 rounded-full bg-primary/25 blur-[110px]" />
-        <div className="animate-float-reverse absolute bottom-0 right-0 w-[420px] h-[420px] rounded-full bg-indigo-600/20 blur-[120px]" />
+    <section className="relative px-4 sm:px-8 md:px-16 lg:px-36 pt-28 pb-20 overflow-hidden">
+      {/* The screen */}
+      <div className="relative">
+        <div className="theme-dark cinema-screen relative aspect-[16/9] sm:aspect-[21/9] overflow-hidden bg-[#1a1622] shadow-[0_30px_120px_-30px_rgba(238,241,246,0.22)]">
+          {activeMovie ? (
+            <>
+              <img
+                key={activeMovie._id}
+                src={image_base_url + (activeMovie.backdrop_path || activeMovie.poster_path)}
+                alt=""
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+              <div className="absolute left-5 right-5 bottom-5 sm:left-10 sm:bottom-8 sm:right-10">
+                <p className="font-marquee text-4xl sm:text-7xl lg:text-8xl xl:text-[128px] font-extrabold leading-[0.88] text-beam text-balance max-w-4xl">
+                  {activeMovie.title}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 text-sm text-gray-200">
+                  {activeMovie.vote_average > 0 && (
+                    <span className="flex items-center gap-1">
+                      <StarIcon className="w-4 h-4 text-tier-gold fill-tier-gold" aria-hidden="true" />
+                      <span className="tabular-nums">{activeMovie.vote_average.toFixed(1)}</span>
+                      <span className="sr-only">rating</span>
+                    </span>
+                  )}
+                  {activeMovie.genres?.length > 0 && (
+                    <span>{activeMovie.genres.slice(0, 2).map((g) => g.name).join(", ")}</span>
+                  )}
+                  {activeMovie.runtime > 0 && <span>{timeFormat(activeMovie.runtime)}</span>}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
+              <p className="font-marquee text-3xl sm:text-5xl font-bold text-beam/70">
+                The lights are still on
+              </p>
+            </div>
+          )}
+        </div>
+        <div className="screen-spill absolute left-0 right-0 top-full h-64 pointer-events-none" />
       </div>
 
-      <div className="relative z-10 w-full grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-        {/* Left: Editorial Copy & CTAs */}
-        <div className="lg:col-span-7 flex flex-col items-start gap-5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/35 text-xs sm:text-sm text-violet-200 backdrop-blur-sm">
-            <span className="w-2 h-2 rounded-full bg-primary animate-ping" />
-            <span>Live Seat Selection • Instant Confirmation</span>
-          </div>
-
-          <h1 className="text-4xl sm:text-6xl lg:text-[66px] font-bold leading-[1.08] tracking-tight text-white">
-            Experience{" "}
-            <span className="bg-gradient-to-r from-primary via-violet-400 to-indigo-400 bg-clip-text text-transparent">
-              Cinema
-            </span>
-            <br />
-            Like Never Before
+      {/* Below the screen: what's on, and the seats */}
+      <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-14 lg:gap-10 mt-14">
+        <div className="lg:col-span-6 xl:col-span-7 flex flex-col items-start">
+          <h1 className="font-marquee text-4xl sm:text-5xl font-bold leading-none text-white">
+            Pick a film. Pick your row.
           </h1>
-
-          <p className="max-w-lg text-sm sm:text-base text-gray-300 leading-relaxed">
-            Discover blockbuster releases, pick Silver, Gold, or Platinum seats
-            in real time, and check out in seconds with TicketShow.
+          <p className="mt-4 max-w-md text-gray-400 leading-relaxed">
+            See every seat before you pay, choose your tier, and get your ticket by email
+            the moment you book.
           </p>
 
-          <div className="flex flex-wrap items-center gap-4 mt-2">
+          <div className="flex flex-wrap items-center gap-3 mt-7">
             <button
               type="button"
-              onClick={() => {
-                navigate("/movies");
-                scrollTo(0, 0);
-              }}
-              className="flex items-center gap-2 px-7 py-3 rounded-full bg-primary hover:bg-primary-dull text-white text-sm font-medium transition cursor-pointer shadow-lg shadow-primary/35 active:scale-95"
+              onClick={() => goTo(activeMovie ? `/movies/${activeMovie._id}` : "/movies")}
+              className="px-7 py-3 rounded-full bg-primary hover:bg-primary-dull text-on-accent font-medium transition cursor-pointer active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam"
             >
-              Explore Movies
-              <ArrowRight className="w-4 h-4" />
+              {activeMovie ? `Book ${activeMovie.title}` : "Browse movies"}
             </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                navigate("/upcoming");
-                scrollTo(0, 0);
-              }}
-              className="flex items-center gap-2 px-6 py-3 rounded-full bg-white/5 hover:bg-white/10 border border-white/15 text-gray-200 text-sm font-medium transition cursor-pointer"
-            >
-              <PlayIcon className="w-4 h-4 text-primary" />
-              Upcoming Shows
-            </button>
+            {activeMovie && (
+              <button
+                type="button"
+                onClick={() => goTo("/movies")}
+                className="px-6 py-3 rounded-full border border-white/15 hover:border-white/40 text-gray-200 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam"
+              >
+                All movies
+              </button>
+            )}
           </div>
 
-          {/* Quick Stats */}
-          <div className="flex flex-wrap items-center gap-8 pt-6 mt-2 border-t border-white/10 text-xs sm:text-sm text-gray-400">
-            <div>
-              <p className="text-xl font-semibold text-white">
-                {shows.length || "10+"}
-              </p>
-              <p>Now Showing</p>
-            </div>
-            <div>
-              <p className="text-xl font-semibold text-white">3 Tiers</p>
-              <p>Silver • Gold • Platinum</p>
-            </div>
-            <div>
-              <p className="text-xl font-semibold text-white">10 Min</p>
-              <p>Smart Seat Hold</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Animated Motion Visual Showcase */}
-        <div className="lg:col-span-5 relative flex items-center justify-center">
-          <div className="relative w-full max-w-sm">
-            {/* Rotating Glow Ring Behind Card */}
-            <div className="absolute -inset-4 rounded-3xl bg-gradient-to-tr from-primary/30 via-violet-500/10 to-indigo-500/30 blur-2xl animate-pulse" />
-
-            {/* Main Showcase Card */}
-            <div className="animate-float-slow relative rounded-3xl bg-[#11121a]/90 border border-white/15 p-3 shadow-2xl backdrop-blur-xl">
-              {activeMovie ? (
-                <div
-                  onClick={() => {
-                    navigate(`/movies/${activeMovie._id}`);
-                    scrollTo(0, 0);
-                  }}
-                  className="cursor-pointer group"
-                >
-                  <div className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-gray-900">
-                    <img
-                      src={
-                        image_base_url +
-                        (activeMovie.poster_path || activeMovie.backdrop_path)
-                      }
-                      alt={activeMovie.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-
-                    <span className="absolute top-3 right-3 flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-xs text-white border border-white/15">
-                      <StarIcon className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                      {activeMovie.vote_average?.toFixed(1)}
-                    </span>
-
-                    <div className="absolute bottom-4 left-4 right-4">
-                      <p className="text-xs text-primary font-medium uppercase tracking-wider">
-                        Featured Show
-                      </p>
-                      <h3 className="text-xl font-semibold text-white truncate mt-0.5">
-                        {activeMovie.title}
-                      </h3>
-                      <p className="text-xs text-gray-300 truncate mt-1">
-                        {activeMovie.genres
-                          ?.slice(0, 2)
-                          .map((g) => g.name)
-                          .join(" • ")}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="aspect-[4/5] rounded-2xl bg-gradient-to-br from-primary/20 via-[#141520] to-indigo-900/30 flex flex-col items-center justify-center p-8 text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-primary/20 border border-primary/40 flex items-center justify-center text-primary mb-4">
-                    <FilmIcon className="w-8 h-8" />
-                  </div>
-                  <p className="text-lg font-semibold text-white">TicketShow</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    Book your favorite movies in seconds
-                  </p>
-                </div>
-              )}
-
-              {/* Carousel Dots */}
-              {featuredMovies.length > 1 && (
-                <div className="flex items-center justify-center gap-1.5 pt-3 pb-1">
-                  {featuredMovies.map((m, idx) => (
+          {featuredMovies.length > 1 && (
+            <div className="mt-10 w-full">
+              <p className="text-sm text-gray-400 mb-3">On screen now</p>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {featuredMovies.map((movie, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
                     <button
-                      key={m._id}
+                      key={movie._id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => setActiveIndex(idx)}
-                      aria-label={`Show ${m.title}`}
-                      className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                        idx === activeIndex
-                          ? "w-6 bg-primary"
-                          : "w-1.5 bg-white/25 hover:bg-white/50"
+                      className={`font-marquee text-xl sm:text-2xl font-bold pb-1 border-b-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-beam ${
+                        isActive
+                          ? "text-white border-primary"
+                          : "text-gray-400 border-transparent hover:text-gray-200"
                       }`}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Floating Ticket Badge (Top Left) */}
-            <div className="animate-float-reverse hidden sm:flex items-center gap-2.5 absolute -top-5 -left-8 px-4 py-2.5 rounded-2xl bg-[#161722]/95 border border-primary/40 shadow-xl backdrop-blur-md">
-              <span className="w-8 h-8 rounded-xl bg-primary/20 flex items-center justify-center text-primary">
-                <TicketIcon className="w-4 h-4" />
-              </span>
-              <div className="text-xs">
-                <p className="font-semibold text-white">Platinum • Gold</p>
-                <p className="text-gray-400">Tiered Cinema Seats</p>
+                    >
+                      {movie.title}
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          )}
+        </div>
 
-            {/* Floating Sparkle Pill (Bottom Right) */}
-            <div className="animate-float-slow hidden sm:flex items-center gap-2 absolute -bottom-4 -right-6 px-3.5 py-2 rounded-full bg-[#161722]/95 border border-white/15 shadow-xl backdrop-blur-md text-xs text-gray-200">
-              <SparklesIcon className="w-3.5 h-3.5 text-primary" />
-              <span>Instant Email Pass</span>
-            </div>
-          </div>
+        <div className="lg:col-span-6 xl:col-span-5 lg:justify-self-end">
+          <SeatMap />
         </div>
       </div>
     </section>

@@ -51,7 +51,7 @@ const App = () => {
                 <p className="text-gray-300">Please sign in as an admin to continue.</p>
                 <button
                   onClick={openAuthModal}
-                  className="px-6 py-2.5 bg-primary hover:bg-primary-dull transition rounded-full font-medium cursor-pointer"
+                  className="px-6 py-2.5 bg-primary hover:bg-primary-dull text-on-accent transition rounded-full font-medium cursor-pointer"
                 >
                   Sign In
                 </button>

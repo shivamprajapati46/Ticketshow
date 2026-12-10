@@ -1,28 +1,154 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Poppins:ital,wght@0,200;0,300;0,400;0,500;1,400;1,500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@500;700;800&family=Outfit:wght@300..700&display=swap');
 
 @import "tailwindcss";
 
 @theme {
-    --color-primary: #7C3AED;
-    --color-primary-dull: #6D28D9;
+    /* Accent for actions and selected states: neutral, the opposite of the page */
+    --color-primary: #F4F4F5;
+    --color-primary-dull: #D4D4D8;
+    /* Text on the accent */
+    --color-on-accent: #0B0C10;
+    /* Projector light: screen glow, focus rings, headings on imagery */
+    --color-beam: #EEF1F6;
+    /* Seat tiers: anything about seats, rows or seat prices */
+    --color-tier-silver: #9AA3B5;
+    --color-tier-gold: #E2B04A;
+    --color-tier-platinum: #7DD3E8;
+    /* Page and raised surfaces (menus, modals) */
+    --color-house: #07080D;
+    --color-surface: #12131C;
+}
+
+/*
+ * Light theme. Components are written with Tailwind's white/gray scale for text and
+ * hairlines, so the light theme swaps that scale: "white" becomes ink, the grays run
+ * in reverse, and everything built on them follows without per-component changes.
+ */
+:root {
+    color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --color-house: #F4F5F7;
+    --color-surface: #FFFFFF;
+    --color-primary: #15171C;
+    --color-primary-dull: #2E3138;
+    --color-on-accent: #FFFFFF;
+    --color-white: #15171C;
+    --color-gray-100: #1C1F26;
+    --color-gray-200: #272B33;
+    --color-gray-300: #383C46;
+    --color-gray-400: #50555F;
+    --color-gray-500: #666B75;
+    --color-gray-600: #8A8F98;
+    --color-gray-700: #B2B6BD;
+    --color-gray-800: #D5D8DD;
+    --color-gray-900: #E9EBEE;
+    --color-beam: #1D2430;
+    --color-tier-silver: #5D6677;
+    --color-tier-gold: #9A6A0C;
+    --color-tier-platinum: #0E7490;
+    --color-emerald-300: #065F46;
+    --color-emerald-400: #047857;
+    --color-amber-300: #B45309;
+}
+
+/* Anything laid over a photo or video keeps the dark palette in both themes */
+.theme-dark {
+    --color-house: #07080D;
+    --color-surface: #12131C;
+    --color-white: #FFFFFF;
+    --color-gray-100: #F3F4F6;
+    --color-gray-200: #E5E7EB;
+    --color-gray-300: #D1D5DB;
+    --color-gray-400: #9CA3AF;
+    --color-gray-500: #6B7280;
+    --color-beam: #EEF1F6;
+    --color-tier-gold: #E2B04A;
+}
+
+/* Condensed marquee face for titles. The universal Outfit rule below sets
+   every element, so apply this class to the text element itself. */
+.font-marquee {
+    font-family: "Big Shoulders Display", "Outfit", sans-serif;
+    font-feature-settings: "lnum";
+}
+
+/* Curved cinema screen seen from the seats */
+.cinema-screen {
+    transform: perspective(1100px) rotateX(-7deg);
+    transform-origin: bottom center;
+    border-radius: 50% 50% 6px 6px / 7% 7% 6px 6px;
+}
+
+.screen-spill {
+    background: radial-gradient(ellipse 60% 100% at 50% 0%, rgba(238, 241, 246, 0.09), transparent 70%);
+}
+
+/* House lights: seats come up row by row from the screen to the back */
+@keyframes seatOn {
+    from { opacity: 0.06; transform: translateY(3px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.seat-row {
+    animation: seatOn 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Seat picked: a short press-and-settle so the change is felt, not just seen */
+@keyframes seatPick {
+    0%   { transform: scale(0.88); }
+    60%  { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+
+.seat-picked {
+    animation: seatPick 260ms cubic-bezier(0.3, 0.7, 0.4, 1.4);
+}
+
+/* Booking confirmed: the new ticket feeds out like a printed stub, then gets stamped */
+@keyframes ticketPrint {
+    from { clip-path: inset(0 0 100% 0); transform: translateY(-10px); }
+    to   { clip-path: inset(0 0 0 0); transform: translateY(0); }
+}
+
+@keyframes ticketStamp {
+    0%   { opacity: 0; transform: rotate(-8deg) scale(1.6); }
+    70%  { opacity: 1; transform: rotate(-8deg) scale(0.94); }
+    100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+
+.ticket-issued {
+    animation: ticketPrint 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ticket-stamp {
+    animation: ticketStamp 360ms cubic-bezier(0.3, 0.7, 0.4, 1.3) 650ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .seat-row,
+    .seat-picked,
+    .ticket-issued,
+    .ticket-stamp { animation: none; }
 }
 
 * {
     font-family: "Outfit", sans-serif;
     scrollbar-width: thin;
-    scrollbar-color: #4b5563 #111218;
+    scrollbar-color: var(--color-gray-600) var(--color-house);
 }
 
 ::selection {
-    background-color: #7C3AED;
-    color: #ffffff;
+    background-color: var(--color-white);
+    color: var(--color-house);
 }
 
 body {
-    color: #f4f4f5;
-    background-color: #07080D;
-    background-image: radial-gradient(circle at 20% 0%, rgba(124, 58, 237, 0.12), transparent 45%),
-                      radial-gradient(circle at 80% 100%, rgba(109, 40, 217, 0.08), transparent 45%);
+    color: var(--color-gray-100);
+    background-color: var(--color-house);
+    background-image: radial-gradient(ellipse 70% 40% at 50% 0%, color-mix(in srgb, var(--color-beam) 4%, transparent), transparent 70%);
     background-attachment: fixed;
 }
 
@@ -35,7 +161,7 @@ input::-webkit-inner-spin-button {
     -webkit-appearance: none;
 }
 
-::-webkit-calendar-picker-indicator {
+:root:not([data-theme="light"]) ::-webkit-calendar-picker-indicator {
     filter: invert(1);
 }
 
@@ -51,36 +177,14 @@ input::-webkit-inner-spin-button {
 .shimmer {
     background: linear-gradient(
         90deg,
-        rgba(255, 255, 255, 0.05) 25%,
-        rgba(124, 58, 237, 0.18) 50%,
-        rgba(255, 255, 255, 0.05) 75%
+        color-mix(in srgb, var(--color-white) 4%, transparent) 25%,
+        color-mix(in srgb, var(--color-white) 9%, transparent) 50%,
+        color-mix(in srgb, var(--color-white) 4%, transparent) 75%
     );
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite linear;
 }
 
-@keyframes floatSlow {
-    0%, 100% {
-        transform: translateY(0px) translateX(0px);
-    }
-    50% {
-        transform: translateY(-16px) translateX(8px);
-    }
-}
-
-@keyframes floatReverse {
-    0%, 100% {
-        transform: translateY(0px) translateX(0px);
-    }
-    50% {
-        transform: translateY(14px) translateX(-10px);
-    }
-}
-
-.animate-float-slow {
-    animation: floatSlow 7s ease-in-out infinite;
-}
-
-.animate-float-reverse {
-    animation: floatReverse 9s ease-in-out infinite;
+@media (prefers-reduced-motion: reduce) {
+    .shimmer { animation: none; }
 }

@@ -58,7 +58,7 @@ const ListShows = () => {
           <select
             value={movieId}
             onChange={(e) => setMovieId(e.target.value)}
-            className="px-3 py-2 rounded bg-[#14151a] border border-primary/30 text-sm text-white outline-none"
+            className="px-3 py-2 rounded bg-surface border border-primary/30 text-sm text-white outline-none"
           >
             <option value="">All Movies</option>
             {movies.map((m) => (
@@ -75,7 +75,7 @@ const ListShows = () => {
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="px-3 py-2 rounded bg-[#14151a] border border-primary/30 text-sm text-white outline-none"
+            className="px-3 py-2 rounded bg-surface border border-primary/30 text-sm text-white outline-none"
           />
         </div>
 
@@ -85,7 +85,7 @@ const ListShows = () => {
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="px-3 py-2 rounded bg-[#14151a] border border-primary/30 text-sm text-white outline-none"
+            className="px-3 py-2 rounded bg-surface border border-primary/30 text-sm text-white outline-none"
           />
         </div>
 

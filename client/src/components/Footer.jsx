@@ -2,51 +2,65 @@ import React from "react";
 import { Link } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
 
+const FOOTER_LINKS = [
+  { to: "/movies", label: "Now showing" },
+  { to: "/upcoming", label: "Upcoming" },
+  { to: "/releases", label: "Releases" },
+  { to: "/my-bookings", label: "My bookings" },
+];
+
+const linkClass =
+  "text-gray-400 hover:text-white transition-colors rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam";
+
 const Footer = () => {
   return (
-    <footer className="px-6 md:px-16 mt-20 lg:px-36 w-full text-gray-300 border-t border-white/10 pt-12 bg-white/[0.01]">
-      <div className="flex flex-col md:flex-row justify-between w-full gap-10 border-b border-white/10 pb-12">
-        <div className="md:max-w-96">
-          <Link to="/" onClick={() => scrollTo(0, 0)}>
+    <footer className="px-4 sm:px-8 md:px-16 lg:px-36 mt-20 w-full border-t border-white/10 pt-12">
+      <div className="flex flex-col md:flex-row justify-between gap-10 pb-12">
+        <div className="md:max-w-sm">
+          <Link to="/" onClick={() => scrollTo(0, 0)} aria-label="TicketShow home" className="inline-block rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-beam">
             <BrandLogo />
           </Link>
           <p className="mt-5 text-sm text-gray-400 leading-relaxed">
-            Your one-stop destination for booking movie tickets at your favorite
-            theaters. Enjoy seamless booking, latest releases, and exclusive
-            offers on TicketShow.
+            Choose a film, pick your exact seat on the map, and get your ticket by email
+            as soon as you pay.
           </p>
         </div>
 
-        <div className="flex-1 flex items-start md:justify-end gap-16 md:gap-32">
+        <div className="flex gap-16 md:gap-24">
+          <nav aria-labelledby="footer-browse">
+            <h2 id="footer-browse" className="text-sm font-medium text-white mb-4">
+              Browse
+            </h2>
+            <ul className="text-sm space-y-2.5">
+              {FOOTER_LINKS.map((link) => (
+                <li key={link.to}>
+                  <Link to={link.to} onClick={() => scrollTo(0, 0)} className={linkClass}>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
           <div>
-            <h2 className="font-semibold text-white mb-4">Company</h2>
-            <ul className="text-sm space-y-2.5 text-gray-400">
+            <h2 className="text-sm font-medium text-white mb-4">Help with a booking</h2>
+            <ul className="text-sm space-y-2.5">
               <li>
-                <Link to="/" className="hover:text-primary transition">Home</Link>
+                <a href="tel:+918445053254" className={linkClass}>
+                  +91 84450 53254
+                </a>
               </li>
               <li>
-                <Link to="/movies" className="hover:text-primary transition">Movies</Link>
-              </li>
-              <li>
-                <Link to="/upcoming" className="hover:text-primary transition">Upcoming</Link>
-              </li>
-              <li>
-                <Link to="/releases" className="hover:text-primary transition">Releases</Link>
+                <a href="mailto:shivamprajapati.code@gmail.com" className={`${linkClass} break-all`}>
+                  shivamprajapati.code@gmail.com
+                </a>
               </li>
             </ul>
-          </div>
-          <div>
-            <h2 className="font-semibold text-white mb-4">Get in touch</h2>
-            <div className="text-sm space-y-2.5 text-gray-400">
-              <p>+91-84450-53254</p>
-              <p>shivamprajapati.code@gmail.com</p>
-            </div>
           </div>
         </div>
       </div>
 
-      <p className="py-5 text-center text-xs sm:text-sm text-gray-500">
-        Copyright {new Date().getFullYear()} &copy; TicketShow. All Rights Reserved.
+      <p className="py-5 border-t border-white/10 text-sm text-gray-500">
+        © {new Date().getFullYear()} TicketShow
       </p>
     </footer>
   );

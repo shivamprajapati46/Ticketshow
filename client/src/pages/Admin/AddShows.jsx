@@ -234,7 +234,7 @@ const AddShows = () => {
                 </div>
                 {isSelected && (
                   <div className="absolute top-2 right-2 flex items-center justify-center bg-primary h-6 w-6 rounded shadow">
-                    <CheckIcon className="w-4 h-4 text-white" strokeWidth={2.5} />
+                    <CheckIcon className="w-4 h-4 text-on-accent" strokeWidth={2.5} />
                   </div>
                 )}
               </div>
@@ -272,7 +272,7 @@ const AddShows = () => {
                 onClick={() => setPage(pageNum)}
                 className={`w-8 h-8 rounded-md text-sm font-medium cursor-pointer transition ${
                   page === pageNum
-                    ? "bg-primary text-white"
+                    ? "bg-primary text-on-accent"
                     : "bg-white/10 text-gray-300 hover:bg-white/20"
                 }`}
               >
@@ -308,7 +308,7 @@ const AddShows = () => {
                 onClick={() => applyBasePricePreset(p)}
                 className={`px-3 py-1 rounded text-xs border cursor-pointer transition ${
                   Number(silverPrice) === p
-                    ? "bg-primary border-primary text-white"
+                    ? "bg-primary border-primary text-on-accent"
                     : "border-gray-600 text-gray-300 hover:border-primary"
                 }`}
               >
@@ -384,7 +384,7 @@ const AddShows = () => {
                 onClick={() => toggleQuickTime(time)}
                 className={`px-3 py-1 rounded text-xs border cursor-pointer transition ${
                   active
-                    ? "bg-primary border-primary text-white"
+                    ? "bg-primary border-primary text-on-accent"
                     : "border-gray-600 text-gray-300 hover:border-primary"
                 }`}
               >
@@ -435,7 +435,7 @@ const AddShows = () => {
           <button
             type="button"
             onClick={handleDateTimeAdd}
-            className="bg-primary/80 text-white px-3 py-2 text-sm rounded-lg hover:bg-primary cursor-pointer"
+            className="bg-primary/80 text-on-accent px-3 py-2 text-sm rounded-lg hover:bg-primary cursor-pointer"
           >
             Add Time
           </button>
@@ -487,7 +487,7 @@ const AddShows = () => {
       <button
         onClick={handleSubmit}
         disabled={addingShow}
-        className="bg-primary text-white px-8 py-2.5 mt-6 rounded hover:bg-primary/90 transition-all cursor-pointer disabled:opacity-60 font-medium"
+        className="bg-primary text-on-accent px-8 py-2.5 mt-6 rounded hover:bg-primary/90 transition-all cursor-pointer disabled:opacity-60 font-medium"
       >
         {addingShow
           ? "Adding Shows..."

@@ -7,7 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import Stripe from 'stripe';
 import { MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -18,6 +18,21 @@ import { readEntryCode } from './entry-code';
 
 const UNPAID_HOLD_MINUTES = 10;
 const CLEANUP_INTERVAL_MS = 60 * 1000;
+// Stripe won't let a Checkout session expire sooner than 30 minutes
+const STRIPE_MIN_SESSION_MINUTES = 30;
+const MAX_SEATS_PER_BOOKING = 10;
+const SEAT_ID_PATTERN = /^[A-Z]{1,2}\d{1,3}$/;
+// A UUID from the browser, or any similar opaque token
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{8,100}$/;
+
+// released: seats freed. paid: payment won the race. kept: Stripe unreachable,
+// retry later. gone: another process already released it.
+type HoldOutcome = 'released' | 'paid' | 'kept' | 'gone';
+
+const paymentIntentOf = (session: Stripe.Checkout.Session): string =>
+  typeof session.payment_intent === 'string'
+    ? session.payment_intent
+    : session.payment_intent?.id || '';
 
 const SILVER_ROWS = new Set(['A', 'B', 'C']);
 const GOLD_ROWS = new Set(['D', 'E', 'F', 'G']);
@@ -41,6 +56,7 @@ export function getSeatTierPrice(
 export class BookingsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BookingsService.name);
   private cleanupTimer: NodeJS.Timeout | null = null;
+  private stripeClient: Stripe | null = null;
 
   constructor(
     @InjectModel(Booking.name) private bookingModel: Model<Booking>,
@@ -64,20 +80,38 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async releaseExpiredUnpaidBookings() {
+  private get stripe(): Stripe {
+    if (!this.stripeClient) {
+      this.stripeClient = new Stripe(process.env.STRIPE_SECRET_KEY!);
+    }
+    return this.stripeClient;
+  }
+
+  // Runs every minute on a long-lived server. On serverless (Vercel) it also runs
+  // for one show right before its seats are read or locked, so stale holds never
+  // block other buyers even without the timer.
+  async releaseExpiredUnpaidBookings(scope: { show?: string } = {}) {
     try {
-      const cutoff = new Date(Date.now() - UNPAID_HOLD_MINUTES * 60 * 1000);
-      const expiredBookings = await this.bookingModel.find({
-        isPaid: false,
-        status: 'pending',
-        createdAt: { $lte: cutoff },
-      });
+      const now = new Date();
+      const legacyCutoff = new Date(now.getTime() - UNPAID_HOLD_MINUTES * 60 * 1000);
+      const expiredBookings = await this.bookingModel
+        .find({
+          ...scope,
+          isPaid: false,
+          status: 'pending',
+          $or: [
+            { paymentExpiresAt: { $lte: now } },
+            // Bookings made before paymentExpiresAt existed
+            { paymentExpiresAt: null, createdAt: { $lte: legacyCutoff } },
+          ],
+        })
+        .limit(200);
 
-      if (expiredBookings.length === 0) return;
-
+      let released = 0;
       for (const booking of expiredBookings) {
-        await this.releaseSeatsOnShow(booking.show.toString(), booking.bookedSeats || []);
-        await this.bookingModel.deleteOne({ _id: booking._id });
+        const outcome = await this.endUnpaidHold(booking);
+        if (outcome !== 'released') continue;
+        released += 1;
 
         const show = await this.showModel.findById(booking.show).populate('movie');
         const movie = (show as any)?.movie;
@@ -89,20 +123,63 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
         );
       }
 
-      this.logger.log(
-        `Released seats for ${expiredBookings.length} expired unpaid booking(s) (> ${UNPAID_HOLD_MINUTES}m)`,
-      );
+      if (released > 0) {
+        this.logger.log(`Released seats for ${released} expired unpaid booking(s)`);
+      }
     } catch (err) {
       this.logger.error('Failed to release expired unpaid bookings', err);
     }
   }
 
-  private async releaseSeatsOnShow(showId: string, seats: string[]) {
+  /**
+   * Ends an unpaid hold without racing a payment that is completing right now.
+   * 1. Close the Stripe checkout first, so no payment can land after seats are freed.
+   *    If Stripe says it was already paid, confirm the booking instead.
+   * 2. Delete the booking only if it is still unpaid (a confirmation that won the
+   *    race keeps it), and only the caller that deleted it releases the seats.
+   */
+  private async endUnpaidHold(booking: any): Promise<HoldOutcome> {
+    if (booking.stripeSessionId) {
+      try {
+        await this.stripe.checkout.sessions.expire(booking.stripeSessionId);
+      } catch {
+        // Expiring fails when the session is no longer open: find out why
+        const session = await this.stripe.checkout.sessions
+          .retrieve(booking.stripeSessionId)
+          .catch(() => null);
+        if (!session || session.status === 'open') return 'kept'; // try again later
+        if (session.payment_status === 'paid') {
+          await this.confirmBookingById(booking._id.toString(), paymentIntentOf(session));
+          return 'paid';
+        }
+      }
+    }
+
+    const removed = await this.bookingModel.findOneAndDelete({ _id: booking._id, isPaid: false });
+    if (!removed) {
+      const stillThere = await this.bookingModel.exists({ _id: booking._id });
+      return stillThere ? 'paid' : 'gone';
+    }
+
+    await this.releaseSeatsOnShow(removed.show.toString(), removed.bookedSeats || [], [
+      removed._id.toString(),
+      removed.user.toString(), // holds made before seats were keyed by booking
+    ]);
+    return 'released';
+  }
+
+  // Frees only seats still held by one of `holders`, so a late or repeated release
+  // can never free seats that now belong to someone else.
+  private async releaseSeatsOnShow(showId: string, seats: string[], holders: string[]) {
     if (!seats.length) return;
-    const unsetFields = Object.fromEntries(
-      seats.map((seat) => [`occupiedSeats.${seat}`, '']),
+    await this.showModel.bulkWrite(
+      seats.map((seat) => ({
+        updateOne: {
+          filter: { _id: showId, [`occupiedSeats.${seat}`]: { $in: holders } },
+          update: { $unset: { [`occupiedSeats.${seat}`]: '' } },
+        },
+      })),
     );
-    await this.showModel.updateOne({ _id: showId }, { $unset: unsetFields });
   }
 
   // Booking updates must never break the booking itself, so failures are only logged
@@ -137,6 +214,9 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getOccupiedSeats(showId: string) {
+    if (Types.ObjectId.isValid(showId)) {
+      await this.releaseExpiredUnpaidBookings({ show: showId });
+    }
     const show = await this.showModel.findById(showId);
     if (!show) throw new NotFoundException('Show not found');
     return {
@@ -146,93 +226,124 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async createBooking(userId: string, body: any, origin: string) {
-    const { showId, selectedSeats } = body;
-    if (!showId || !Array.isArray(selectedSeats) || selectedSeats.length === 0) {
+    const { showId, idempotencyKey } = body;
+    const selectedSeats = this.parseSeats(body.selectedSeats);
+    if (!showId || !Types.ObjectId.isValid(showId)) {
       throw new BadRequestException('showId and selectedSeats are required');
     }
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(String(idempotencyKey))) {
+      throw new BadRequestException('Invalid idempotency key');
+    }
 
-    // Atomic seat lock: only succeeds if ALL selectedSeats are currently unoccupied
-    const seatConditions = Object.fromEntries(
-      selectedSeats.map((seat) => [`occupiedSeats.${seat}`, { $exists: false }]),
-    );
-    const seatUpdates = Object.fromEntries(
-      selectedSeats.map((seat) => [`occupiedSeats.${seat}`, userId]),
-    );
+    // Same Pay attempt sent again (double tap, retry after a timeout): hand back the
+    // booking it already created instead of making a second one.
+    if (idempotencyKey) {
+      const existing = await this.bookingModel.findOne({ user: userId, idempotencyKey });
+      if (existing) return this.replayBooking(existing, origin);
+    }
 
-    const lockedShow = await this.showModel
-      .findOneAndUpdate(
-        { _id: showId, ...seatConditions },
-        { $set: seatUpdates },
-        { new: true },
-      )
-      .populate('movie');
+    await this.releaseExpiredUnpaidBookings({ show: showId });
 
-    if (!lockedShow) {
-      return { success: false, message: 'Selected seats are not available.' };
+    const show = await this.showModel.findById(showId).populate('movie');
+    if (!show) throw new NotFoundException('Show not found');
+    if (new Date(show.showDateTime).getTime() <= Date.now()) {
+      return { success: false, message: 'This show has already started.' };
     }
 
     const totalAmount = selectedSeats.reduce(
-      (sum, seat) =>
-        sum + getSeatTierPrice(lockedShow.showPrice, seat, lockedShow.tierPrices),
+      (sum, seat) => sum + getSeatTierPrice(show.showPrice, seat, show.tierPrices),
       0,
     );
-
     if (totalAmount < MIN_TICKET_PRICE_INR) {
-      await this.releaseSeatsOnShow(showId, selectedSeats);
       return {
         success: false,
         message: `Online payment needs a total of at least ₹${MIN_TICKET_PRICE_INR}. Add another seat or pick a different show.`,
       };
     }
 
-    const booking = await this.bookingModel.create({
-      user: userId,
-      show: showId,
-      amount: totalAmount,
-      bookedSeats: selectedSeats,
-      status: 'pending',
-    });
+    // The booking is created first so the unique (user, idempotencyKey) index settles
+    // two identical requests arriving together: exactly one insert wins.
+    let booking;
+    try {
+      booking = await this.bookingModel.create({
+        user: userId,
+        show: showId,
+        amount: totalAmount,
+        bookedSeats: selectedSeats,
+        status: 'pending',
+        paymentExpiresAt: new Date(Date.now() + UNPAID_HOLD_MINUTES * 60 * 1000),
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      });
+    } catch (err: any) {
+      if (err?.code === 11000 && idempotencyKey) {
+        const existing = await this.bookingModel.findOne({ user: userId, idempotencyKey });
+        if (existing) return this.replayBooking(existing, origin);
+      }
+      throw err;
+    }
+    const bookingId = booking._id.toString();
+
+    // Atomic seat lock: succeeds only if every seat is free, and marks each seat with
+    // this booking so only this booking can release it later.
+    const lockedShow = await this.showModel.findOneAndUpdate(
+      {
+        _id: showId,
+        ...Object.fromEntries(selectedSeats.map((seat) => [`occupiedSeats.${seat}`, { $exists: false }])),
+      },
+      { $set: Object.fromEntries(selectedSeats.map((seat) => [`occupiedSeats.${seat}`, bookingId])) },
+    );
+    if (!lockedShow) {
+      await this.bookingModel.deleteOne({ _id: booking._id });
+      return { success: false, message: 'Some of these seats were just taken. Pick different seats.' };
+    }
 
     try {
-      const movieName = this.getMovieName(lockedShow.movie);
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-
-      const session = await stripe.checkout.sessions.create({
-        success_url: `${origin}/my-bookings?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${origin}/my-bookings`,
-        mode: 'payment',
-        line_items: [
-          {
-            price_data: {
-              currency: 'inr',
-              product_data: {
-                name: `${movieName} (${selectedSeats.join(', ')})`,
+      const movieName = this.getMovieName(show.movie);
+      const session = await this.stripe.checkout.sessions.create(
+        {
+          success_url: `${origin}/my-bookings?session_id={CHECKOUT_SESSION_ID}`,
+          cancel_url: `${origin}/my-bookings`,
+          mode: 'payment',
+          line_items: [
+            {
+              price_data: {
+                currency: 'inr',
+                product_data: { name: `${movieName} (${selectedSeats.join(', ')})` },
+                unit_amount: booking.amount * 100,
               },
-              unit_amount: booking.amount * 100,
+              quantity: 1,
             },
-            quantity: 1,
-          },
-        ],
-        metadata: {
-          bookingId: booking._id.toString(),
+          ],
+          metadata: { bookingId },
+          payment_intent_data: { metadata: { bookingId } },
+          // Stripe's shortest allowed lifetime. The hold ends sooner and closes the
+          // session itself (see endUnpaidHold).
+          expires_at: Math.floor(Date.now() / 1000) + STRIPE_MIN_SESSION_MINUTES * 60,
         },
-        expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-      });
+        // A retried call for this booking returns the same session, never a second one
+        { idempotencyKey: `checkout-${bookingId}` },
+      );
 
       booking.paymentLink = session.url;
+      booking.stripeSessionId = session.id;
       await booking.save();
 
       await this.notifyBooking(
         booking,
-        lockedShow.movie,
+        show.movie,
         'Seats held, payment pending',
         `Seats ${selectedSeats.join(', ')} for ${movieName} are held for ${UNPAID_HOLD_MINUTES} minutes. Pay from My bookings to confirm them.`,
       );
 
-      return { success: true, url: session.url };
+      return {
+        success: true,
+        url: session.url,
+        bookingId,
+        paymentExpiresAt: booking.paymentExpiresAt,
+      };
     } catch (err: any) {
-      // Roll back atomic seat lock & pending booking if Stripe fails
-      await this.releaseSeatsOnShow(showId, selectedSeats);
+      // Roll back the seat lock and the pending booking if Stripe fails
+      await this.releaseSeatsOnShow(showId, selectedSeats, [bookingId]);
       await this.bookingModel.deleteOne({ _id: booking._id });
       this.logger.error(`Stripe checkout failed: ${err?.code || ''} ${err?.message || err}`);
       throw new BadRequestException(
@@ -243,11 +354,75 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // Seat ids become MongoDB field names, so only plain ids like "A1" or "J12" are allowed
+  private parseSeats(input: unknown): string[] {
+    if (!Array.isArray(input) || input.length === 0) {
+      throw new BadRequestException('showId and selectedSeats are required');
+    }
+    const seats = [...new Set(input.map((seat) => String(seat).trim().toUpperCase()))];
+    if (seats.length > MAX_SEATS_PER_BOOKING) {
+      throw new BadRequestException(`You can book up to ${MAX_SEATS_PER_BOOKING} seats at a time.`);
+    }
+    if (!seats.every((seat) => SEAT_ID_PATTERN.test(seat))) {
+      throw new BadRequestException('Invalid seat selection');
+    }
+    return seats;
+  }
+
+  private async replayBooking(existing: any, origin: string) {
+    if (existing.isPaid) {
+      return { success: true, url: `${origin}/my-bookings`, bookingId: existing._id.toString() };
+    }
+
+    // The first request may still be creating its Stripe session: wait briefly for it
+    let booking = existing;
+    for (let i = 0; i < 20 && !booking?.paymentLink; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      booking = await this.bookingModel.findById(existing._id);
+    }
+    if (!booking) {
+      return { success: false, message: "That payment attempt didn't go through. Please try again." };
+    }
+    if (!booking.paymentLink) {
+      return { success: false, message: 'Your booking is still being set up. Check My bookings in a moment.' };
+    }
+    return {
+      success: true,
+      url: booking.paymentLink,
+      bookingId: booking._id.toString(),
+      paymentExpiresAt: booking.paymentExpiresAt,
+    };
+  }
+
+  /**
+   * Called by the webhook and by verify-payment once Stripe says a checkout is paid.
+   * If the booking is gone (its hold was released before the payment landed), the
+   * money is refunded. The refund uses an idempotency key, so repeated webhooks
+   * refund at most once.
+   */
+  async handlePaidCheckout(bookingId: string, paymentIntentId: string, userId?: string) {
+    const booking = await this.confirmBookingById(bookingId, paymentIntentId, userId);
+    if (booking || !paymentIntentId) return booking;
+
+    try {
+      await this.stripe.refunds.create(
+        { payment_intent: paymentIntentId, reason: 'requested_by_customer' },
+        { idempotencyKey: `refund-${paymentIntentId}` },
+      );
+      this.logger.warn(`Refunded ${paymentIntentId}: booking ${bookingId} no longer exists`);
+    } catch (err: any) {
+      this.logger.error(`Refund for ${paymentIntentId} failed: ${err?.message || err}`);
+    }
+    return null;
+  }
+
   async confirmBookingById(
     bookingId: string,
     _paymentIntentId = '',
     userId?: string,
   ) {
+    // Only an unpaid booking can be confirmed, so the webhook, its retries and
+    // verify-payment can all call this and only one of them sends the email.
     const filter: Record<string, any> = { _id: bookingId, isPaid: false };
     if (userId) filter.user = userId;
 
@@ -258,6 +433,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
           isPaid: true,
           status: 'confirmed',
           paymentLink: '',
+          paymentExpiresAt: null,
         },
         { new: true },
       )
@@ -292,13 +468,18 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
     return this.bookingModel.findOne(alreadyFilter);
   }
 
+  // Stripe closed a checkout without payment (its own 30-minute limit)
+  async handleExpiredCheckout(bookingId: string) {
+    const booking = await this.bookingModel.findOne({ _id: bookingId, isPaid: false });
+    if (booking) await this.endUnpaidHold(booking);
+  }
+
   async verifyPayment(userId: string, sessionId: string) {
     if (!sessionId) {
       return { success: false, message: 'Missing sessionId' };
     }
 
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await this.stripe.checkout.sessions.retrieve(sessionId);
 
     if (session.payment_status !== 'paid') {
       return { success: false, message: 'Payment is not completed yet' };
@@ -309,9 +490,12 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       return { success: false, message: 'Booking reference missing in session' };
     }
 
-    const booking = await this.confirmBookingById(bookingId, '', userId);
+    const booking = await this.handlePaidCheckout(bookingId, paymentIntentOf(session), userId);
     if (!booking) {
-      return { success: false, message: 'Booking not found' };
+      return {
+        success: false,
+        message: 'Your seat hold ended before the payment went through, so the payment has been refunded.',
+      };
     }
 
     return { success: true, booking };
@@ -374,8 +558,13 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       return { success: false, message: 'Paid bookings cannot be cancelled here' };
     }
 
-    await this.releaseSeatsOnShow(booking.show.toString(), booking.bookedSeats || []);
-    await this.bookingModel.deleteOne({ _id: booking._id });
+    const outcome = await this.endUnpaidHold(booking);
+    if (outcome === 'paid') {
+      return { success: false, message: "This booking was just paid, so it can't be cancelled." };
+    }
+    if (outcome === 'kept') {
+      return { success: false, message: "Couldn't reach the payment provider. Try again in a moment." };
+    }
     return { success: true, message: 'Booking cancelled and seats released' };
   }
 }

@@ -33,8 +33,26 @@ export class Booking {
   // Set once the post-show review request has been sent (or skipped)
   @Prop({ type: Date, default: null })
   reviewRequestedAt?: Date | null;
+
+  // Client-generated key for one "Pay" attempt. Repeating the request with the
+  // same key returns this booking instead of creating a second one.
+  @Prop({ type: String })
+  idempotencyKey?: string;
+
+  // Stripe Checkout session for this booking, so the hold can close it
+  @Prop({ type: String, default: '' })
+  stripeSessionId?: string;
+
+  // Seats are held until this time; after it the hold is released
+  @Prop({ type: Date, default: null })
+  paymentExpiresAt?: Date | null;
 }
 
 export const BookingSchema = SchemaFactory.createForClass(Booking);
 BookingSchema.index({ user: 1, createdAt: -1 });
 BookingSchema.index({ isPaid: 1, createdAt: 1 });
+BookingSchema.index({ isPaid: 1, paymentExpiresAt: 1 });
+BookingSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+);

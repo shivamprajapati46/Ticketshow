@@ -3,6 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import { BookingsService } from '../bookings/bookings.services';
 
+const paymentIntentId = (session: Stripe.Checkout.Session): string =>
+  typeof session.payment_intent === 'string'
+    ? session.payment_intent
+    : session.payment_intent?.id || '';
+
 @Controller('stripe')
 export class StripeController {
   private stripe: Stripe;
@@ -32,31 +37,33 @@ export class StripeController {
       return res.status(400).send(`Webhook Error: ${err.message}`);
     }
 
+    // Stripe may deliver an event more than once and in any order. Every handler
+    // below is safe to repeat: confirming only acts on an unpaid booking, and
+    // refunds carry an idempotency key.
     try {
       if (event.type === 'checkout.session.completed') {
         const session = event.data.object as Stripe.Checkout.Session;
-        const paymentIntentId =
-          typeof session.payment_intent === 'string'
-            ? session.payment_intent
-            : session.payment_intent?.id || '';
-        if (session?.metadata?.bookingId) {
-          await this.bookingsService.confirmBookingById(
-            session.metadata.bookingId,
-            paymentIntentId,
-          );
+        const bookingId = session.metadata?.bookingId;
+        if (bookingId && session.payment_status === 'paid') {
+          await this.bookingsService.handlePaidCheckout(bookingId, paymentIntentId(session));
+        }
+      } else if (event.type === 'checkout.session.expired') {
+        const session = event.data.object as Stripe.Checkout.Session;
+        if (session.metadata?.bookingId) {
+          await this.bookingsService.handleExpiredCheckout(session.metadata.bookingId);
         }
       } else if (event.type === 'payment_intent.succeeded') {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
-        const sessions = await this.stripe.checkout.sessions.list({
-          payment_intent: paymentIntent.id,
-          limit: 1,
-        });
-        const session = sessions.data[0];
-        const bookingId =
-          session?.metadata?.bookingId || paymentIntent?.metadata?.bookingId;
-
+        let bookingId: string | undefined = paymentIntent.metadata?.bookingId;
+        if (!bookingId) {
+          const sessions = await this.stripe.checkout.sessions.list({
+            payment_intent: paymentIntent.id,
+            limit: 1,
+          });
+          bookingId = sessions.data[0]?.metadata?.bookingId;
+        }
         if (bookingId) {
-          await this.bookingsService.confirmBookingById(bookingId, paymentIntent.id);
+          await this.bookingsService.handlePaidCheckout(bookingId, paymentIntent.id);
         }
       }
 

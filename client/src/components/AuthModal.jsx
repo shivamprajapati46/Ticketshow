@@ -150,7 +150,7 @@ const AuthModal = () => {
           <button
             type="button"
             onClick={() => handleOAuth("google")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-white text-black text-sm font-medium hover:bg-gray-100 transition cursor-pointer"
+            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#747775] bg-[#FFFFFF] text-[#1F1F1F] text-sm font-medium hover:bg-[#F2F2F2] transition cursor-pointer"
           >
             <FcGoogle className="w-5 h-5" />
             Google
@@ -158,7 +158,7 @@ const AuthModal = () => {
           <button
             type="button"
             onClick={() => handleOAuth("facebook")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#1877F2] text-white text-sm font-medium hover:bg-[#166fe5] transition cursor-pointer"
+            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#1877F2] text-[#FFFFFF] text-sm font-medium hover:bg-[#166fe5] transition cursor-pointer"
           >
             <FaFacebook className="w-5 h-5" />
             Facebook

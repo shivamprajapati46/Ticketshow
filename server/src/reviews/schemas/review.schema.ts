@@ -20,6 +20,7 @@ export class Review {
   comment: string;
 
   createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export const ReviewSchema = SchemaFactory.createForClass(Review);

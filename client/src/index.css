@@ -52,6 +52,8 @@
     --color-emerald-300: #065F46;
     --color-emerald-400: #047857;
     --color-amber-300: #B45309;
+    --color-red-300: #991B1B;
+    --color-red-400: #B91C1C;
 }
 
 /* Anything laid over a photo or video keeps the dark palette in both themes */

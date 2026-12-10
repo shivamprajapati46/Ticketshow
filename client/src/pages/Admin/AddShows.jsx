@@ -14,7 +14,9 @@ import { KConverter } from "./../../lib/KConverter";
 import { useAppContext } from "./../../context/AppContext";
 import { toast } from "react-hot-toast";
 
-const PRESET_PRICES = [10, 15, 20, 25];
+// Rupee presets; must stay at or above MIN_TICKET_PRICE (online payment minimum)
+const MIN_TICKET_PRICE = 60;
+const PRESET_PRICES = [150, 200, 250, 300];
 const PRESET_TIMES = ["10:00", "13:30", "17:00", "20:30", "22:45"];
 
 const formatDateISO = (offsetDays = 0) => {
@@ -139,6 +141,9 @@ const AddShows = () => {
       !platinumPrice
     ) {
       return toast.error("Select 1 movie, at least 1 showtime, and all tier prices");
+    }
+    if ([silverPrice, goldPrice, platinumPrice].some((p) => Number(p) < MIN_TICKET_PRICE)) {
+      return toast.error(`Seat prices must be at least ${currency}${MIN_TICKET_PRICE}`);
     }
 
     try {
@@ -327,7 +332,7 @@ const AddShows = () => {
             <div className="flex items-center gap-2">
               <span className="text-gray-400 text-sm">{currency}</span>
               <input
-                min={1}
+                min={MIN_TICKET_PRICE}
                 type="number"
                 value={silverPrice}
                 onChange={(e) => setSilverPrice(e.target.value)}
@@ -343,7 +348,7 @@ const AddShows = () => {
             <div className="flex items-center gap-2">
               <span className="text-gray-400 text-sm">{currency}</span>
               <input
-                min={1}
+                min={MIN_TICKET_PRICE}
                 type="number"
                 value={goldPrice}
                 onChange={(e) => setGoldPrice(e.target.value)}
@@ -359,7 +364,7 @@ const AddShows = () => {
             <div className="flex items-center gap-2">
               <span className="text-gray-400 text-sm">{currency}</span>
               <input
-                min={1}
+                min={MIN_TICKET_PRICE}
                 type="number"
                 value={platinumPrice}
                 onChange={(e) => setPlatinumPrice(e.target.value)}

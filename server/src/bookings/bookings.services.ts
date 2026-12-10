@@ -13,6 +13,7 @@ import { MailService } from '../mail/mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Show } from '../shows/schemas/show.schema';
 import { Booking } from './schemas/booking.schema';
+import { MIN_TICKET_PRICE_INR } from './payment-limits';
 import { readEntryCode } from './entry-code';
 
 const UNPAID_HOLD_MINUTES = 10;
@@ -176,6 +177,14 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       0,
     );
 
+    if (totalAmount < MIN_TICKET_PRICE_INR) {
+      await this.releaseSeatsOnShow(showId, selectedSeats);
+      return {
+        success: false,
+        message: `Online payment needs a total of at least ₹${MIN_TICKET_PRICE_INR}. Add another seat or pick a different show.`,
+      };
+    }
+
     const booking = await this.bookingModel.create({
       user: userId,
       show: showId,
@@ -221,11 +230,16 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       );
 
       return { success: true, url: session.url };
-    } catch (err) {
+    } catch (err: any) {
       // Roll back atomic seat lock & pending booking if Stripe fails
       await this.releaseSeatsOnShow(showId, selectedSeats);
       await this.bookingModel.deleteOne({ _id: booking._id });
-      throw err;
+      this.logger.error(`Stripe checkout failed: ${err?.code || ''} ${err?.message || err}`);
+      throw new BadRequestException(
+        err?.code === 'amount_too_small'
+          ? `Online payment needs a total of at least ₹${MIN_TICKET_PRICE_INR}. Add another seat or pick a different show.`
+          : "Payment couldn't be started. Your seats were released, so please try again.",
+      );
     }
   }
 

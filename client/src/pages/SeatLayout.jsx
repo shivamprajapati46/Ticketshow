@@ -1,4 +1,6 @@
 import { CURRENCY } from "../lib/currency";
+// Matches the server's MIN_TICKET_PRICE_INR (Stripe's lowest allowed payment, with margin)
+const MIN_ONLINE_TOTAL = 60;
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -30,6 +32,7 @@ const SeatLayout = () => {
   const totalAmount = selectedTime
     ? selectedSeats.reduce((sum, seatId) => sum + getSeatPrice(selectedTime, seatId), 0)
     : 0;
+  const belowMinimum = selectedSeats.length > 0 && totalAmount < MIN_ONLINE_TOTAL;
 
   const getShow = async () => {
     try {
@@ -97,7 +100,7 @@ const SeatLayout = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(error.message);
+      toast.error(error.response?.data?.message || "Couldn't start payment. Please try again.");
     }
   };
 
@@ -350,15 +353,22 @@ const SeatLayout = () => {
             <button
               type="button"
               onClick={bookTickets}
-              disabled={selectedSeats.length === 0}
+              disabled={selectedSeats.length === 0 || belowMinimum}
               className={`px-8 py-3 rounded-full bg-primary hover:bg-primary-dull text-on-accent font-medium transition cursor-pointer active:scale-[0.97] disabled:bg-white/10 disabled:text-gray-500 disabled:cursor-not-allowed disabled:active:scale-100 ${focusRing}`}
             >
               {selectedSeats.length > 1 ? `Pay for ${selectedSeats.length} seats` : "Pay for seat"}
             </button>
           </div>
-          <p className="mt-3 text-xs text-gray-500">
-            Seats are held for 10 minutes while you pay.
-          </p>
+          {belowMinimum ? (
+            <p className="mt-3 text-sm text-amber-300" role="status">
+              Online payment needs a total of at least {currency}
+              {MIN_ONLINE_TOTAL}. Add another seat to continue.
+            </p>
+          ) : (
+            <p className="mt-3 text-xs text-gray-500">
+              Seats are held for 10 minutes while you pay.
+            </p>
+          )}
         </div>
       </section>
     </div>

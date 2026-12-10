@@ -12,6 +12,8 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ShowsModule } from './shows/shows.module';
 import { BookingsModule } from './bookings/bookings.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
 import { UpcomingModule } from './upcoming/upcoming.module';
 import { HealthModule } from './health/health.module';
 
@@ -34,6 +36,8 @@ import { PaymentsModule } from './payments/payments.module';
     UsersModule,
     ShowsModule,
     BookingsModule,
+    ReviewsModule,
+    RecommendationsModule,
     UpcomingModule,
     PaymentsModule,
     HealthModule,

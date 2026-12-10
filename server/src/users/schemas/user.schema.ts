@@ -35,6 +35,14 @@ export class User extends Document {
 
   @Prop({ type: [String], default: [] })
   favorites: string[];
+
+  // TMDB genre ids the person picked for recommendations
+  @Prop({ type: [Number], default: [] })
+  preferredGenres: number[];
+
+  // Latest search terms, newest first, used for recommendations
+  @Prop({ type: [String], default: [] })
+  recentSearches: string[];
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

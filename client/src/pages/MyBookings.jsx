@@ -1,10 +1,11 @@
 import { formatINR } from "../lib/currency";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { BellRingIcon, CheckCircle2Icon, Clock3Icon, HistoryIcon, QrCodeIcon, XCircleIcon } from "lucide-react";
+import { BellRingIcon, CheckCircle2Icon, Clock3Icon, HistoryIcon, QrCodeIcon, StarIcon, XCircleIcon } from "lucide-react";
 import { toast } from "react-hot-toast";
 import Loading from "./../components/Loading";
 import EntryPass from "./../components/EntryPass";
+import ReviewDialog from "./../components/ReviewDialog";
 import { alertPermission, requestBookingAlerts } from "./../lib/bookingAlerts";
 import PageHeader, { EmptyState, PAGE_PADDING } from "./../components/PageHeader";
 import { dateFormate } from "./../lib/dateFormat";
@@ -29,8 +30,17 @@ const getBookingStatus = (item) => {
   return { label: "Payment pending", Icon: Clock3Icon, className: "text-amber-300", canPay: true };
 };
 
-const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass }) => {
+// Matches the server: a film can be reviewed once the show (start + runtime) is over
+const showHasEnded = (item) => {
+  const start = item.show?.showDateTime ? new Date(item.show.showDateTime).getTime() : null;
+  if (!start) return false;
+  const runtime = Number(item.show?.movie?.runtime) || 150;
+  return start + runtime * 60 * 1000 < Date.now();
+};
+
+const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass, review, onRate }) => {
   const status = getBookingStatus(item);
+  const canReview = item.isPaid && showHasEnded(item);
   const movie = item.show?.movie;
 
   return (
@@ -85,6 +95,20 @@ const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass }) => {
           <status.Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {status.label}
         </p>
+        {canReview && (
+          <button
+            type="button"
+            onClick={() => onRate(item)}
+            aria-label={review ? `You rated this ${review.rating} out of 5. Edit your review` : undefined}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-full border border-white/20 text-white text-sm font-medium whitespace-nowrap tabular-nums hover:bg-white/10 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam"
+          >
+            <StarIcon
+              className={`w-4 h-4 ${review ? "fill-amber-400 text-amber-400" : ""}`}
+              aria-hidden="true"
+            />
+            {review ? `${review.rating}/5` : "Rate film"}
+          </button>
+        )}
         {status.label === "Paid" && item.entryCode && (
           <button
             type="button"
@@ -126,6 +150,8 @@ const MyBookings = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [justPaidId, setJustPaidId] = useState(null);
   const [passBooking, setPassBooking] = useState(null);
+  const [reviewsByBooking, setReviewsByBooking] = useState({});
+  const [reviewBooking, setReviewBooking] = useState(null);
   const [alertsState, setAlertsState] = useState(alertPermission);
 
   const turnOnAlerts = async () => {
@@ -137,11 +163,18 @@ const MyBookings = () => {
 
   const getMyBookings = async () => {
     try {
-      const { data } = await axios.get("/users/bookings", {
-        headers: { Authorization: `Bearer ${await getToken()}` },
-      });
+      const headers = { Authorization: `Bearer ${await getToken()}` };
+      const [{ data }, reviewsRes] = await Promise.all([
+        axios.get("/users/bookings", { headers }),
+        axios.get("/reviews/mine", { headers }).catch(() => null),
+      ]);
       if (data.success) {
         setBookings(data.bookings);
+      }
+      if (reviewsRes?.data?.success) {
+        setReviewsByBooking(
+          Object.fromEntries(reviewsRes.data.reviews.map((r) => [String(r.booking), r])),
+        );
       }
     } catch (error) {
       console.log(error);
@@ -177,6 +210,30 @@ const MyBookings = () => {
       verifyAndLoad();
     }
   }, [user]);
+
+  // The review notification links here with ?review=<bookingId>
+  const reviewParam = searchParams.get("review");
+  useEffect(() => {
+    if (!reviewParam || isLoading) return;
+    const target = bookings.find((b) => b._id === reviewParam);
+    if (target) setReviewBooking(target);
+    setSearchParams({}, { replace: true });
+  }, [reviewParam, isLoading, bookings, setSearchParams]);
+
+  const submitReview = async (payload) => {
+    try {
+      const { data } = await axios.post("/reviews", payload, {
+        headers: { Authorization: `Bearer ${await getToken()}` },
+      });
+      if (!data.success) throw new Error(data.message);
+      setReviewsByBooking((prev) => ({ ...prev, [payload.bookingId]: data.review }));
+      toast.success("Thanks! Your review is posted");
+      return true;
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Couldn't post your review. Try again.");
+      return false;
+    }
+  };
 
   if (isLoading) {
     return <Loading />;
@@ -226,6 +283,15 @@ const MyBookings = () => {
           </div>
         )}
 
+        {reviewBooking && (
+          <ReviewDialog
+            booking={reviewBooking}
+            existing={reviewsByBooking[reviewBooking._id]}
+            onSubmit={submitReview}
+            onClose={() => setReviewBooking(null)}
+          />
+        )}
+
         {passBooking && <EntryPass booking={passBooking} onClose={() => setPassBooking(null)} />}
 
         {bookings.length === 0 ? (
@@ -247,6 +313,8 @@ const MyBookings = () => {
                 imageBaseUrl={image_base_url}
                 isNew={item._id === justPaidId}
                 onShowPass={setPassBooking}
+                review={reviewsByBooking[item._id]}
+                onRate={setReviewBooking}
               />
             ))}
           </ul>

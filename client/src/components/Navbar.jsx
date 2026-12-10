@@ -93,7 +93,10 @@ const Navbar = () => {
         setUnreadCount((c) => Math.max(0, c - 1));
       } catch {}
     }
-    if (notif.kind === "booking") {
+    if (notif.kind === "review" && notif.bookingId) {
+      navigate(`/my-bookings?review=${notif.bookingId}`);
+      scrollTo(0, 0);
+    } else if (notif.kind === "booking") {
       navigate("/my-bookings");
       scrollTo(0, 0);
     } else if (notif.movieId) {

@@ -31,6 +31,7 @@ export class NotificationsService {
     posterPath?: string;
     title: string;
     message: string;
+    kind?: 'booking' | 'review';
   }) {
     return this.notificationModel.create({
       title: data.title,
@@ -39,7 +40,7 @@ export class NotificationsService {
       posterPath: data.posterPath || '',
       user: data.userId,
       bookingId: data.bookingId,
-      kind: 'booking',
+      kind: data.kind || 'booking',
       readBy: [],
     });
   }

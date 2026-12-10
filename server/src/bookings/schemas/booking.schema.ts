@@ -29,6 +29,10 @@ export class Booking {
   // Set when theatre staff scan the entry QR, so a code can only be used once
   @Prop({ type: Date, default: null })
   checkedInAt?: Date | null;
+
+  // Set once the post-show review request has been sent (or skipped)
+  @Prop({ type: Date, default: null })
+  reviewRequestedAt?: Date | null;
 }
 
 export const BookingSchema = SchemaFactory.createForClass(Booking);

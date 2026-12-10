@@ -1,14 +1,28 @@
-import { Controller, Get, Param, Patch, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Logger, Param, Patch, Req, UseGuards } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { AuthGuard } from '../middleware/auth.guard';
 import { NotificationsService } from './notifications.service';
+import { ReviewsService } from '../reviews/reviews.service';
 
 @Controller('notifications')
 @UseGuards(AuthGuard)
 export class NotificationsController {
-  constructor(private notificationsService: NotificationsService) {}
+  private readonly logger = new Logger(NotificationsController.name);
+
+  constructor(
+    private notificationsService: NotificationsService,
+    private moduleRef: ModuleRef,
+  ) {}
 
   @Get()
-  getUserNotifications(@Req() req: any) {
+  async getUserNotifications(@Req() req: any) {
+    // Looked up lazily: ReviewsModule depends on this global module
+    try {
+      const reviews = this.moduleRef.get(ReviewsService, { strict: false });
+      await reviews.requestReviewsForUser(req.user.id);
+    } catch (err) {
+      this.logger.warn(`Review request check skipped: ${(err as Error).message}`);
+    }
     return this.notificationsService.getUserNotifications(req.user.id);
   }
 

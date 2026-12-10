@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StarIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { SparklesIcon, StarIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { fullDate } from "../lib/dateFormat";
 
@@ -36,8 +36,9 @@ const PhraseList = ({ label, phrases, icon, tone }) => {
   );
 };
 
-// AI-written overview of the written reviews. Loads after the reviews, so the
-// page never waits on it, and renders nothing if no summary is available.
+// Overview of the written reviews: AI-written when the server has a Gemini key,
+// otherwise a built-in summary (labelled without "AI"). Loads after the reviews,
+// so the page never waits on it, and renders nothing if none is available.
 const AudienceSummary = ({ movieId }) => {
   const { axios } = useAppContext();
   const [state, setState] = useState({ loading: true, summary: null });
@@ -65,17 +66,29 @@ const AudienceSummary = ({ movieId }) => {
 
   const { summary } = state;
   if (!summary) return null;
+  const isAi = summary.source === "ai";
+  const reviewWord = summary.reviewCount === 1 ? "review" : "reviews";
 
   return (
     <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.03] p-5">
-      <h3 className="text-sm font-semibold text-white">Audiences say</h3>
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-white">Audiences say</h3>
+        {isAi && (
+          <span className="flex items-center gap-1 px-2 py-0.5 rounded-full border border-white/15 text-xs text-gray-300">
+            <SparklesIcon className="w-3.5 h-3.5" aria-hidden="true" />
+            AI summary
+          </span>
+        )}
+      </div>
       <p className="mt-2 text-base text-gray-200 leading-relaxed text-pretty max-w-[65ch]">{summary.text}</p>
       <div className="mt-4 flex flex-col gap-2">
         <PhraseList label="What people liked" phrases={summary.liked} icon={ThumbsUpIcon} tone="border-emerald-400/30 text-emerald-300" />
         <PhraseList label="Common complaints" phrases={summary.disliked} icon={ThumbsDownIcon} tone="border-red-400/30 text-red-300" />
       </div>
       <p className="mt-4 text-xs text-gray-500">
-        Written by AI from {summary.reviewCount} {summary.reviewCount === 1 ? "review" : "reviews"}. It can miss individual opinions.
+        {isAi
+          ? `Written by AI from ${summary.reviewCount} ${reviewWord}. It can miss individual opinions.`
+          : `Based on ${summary.reviewCount} ${reviewWord}.`}
       </p>
     </div>
   );

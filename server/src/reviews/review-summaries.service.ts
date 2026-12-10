@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Movie } from '../shows/schemas/movie.schema';
+import { digestReviews } from './review-digest';
 import { ReviewSummarizer } from './review-summarizer';
 import { ReviewSummary } from './schemas/review-summary.schema';
 import { Review } from './schemas/review.schema';
@@ -29,9 +30,11 @@ export class ReviewSummariesService {
   ) {}
 
   /**
-   * Returns the movie's summary, writing or refreshing it first when the reviews
-   * have changed. Runs inside the visitor's request (no background job), so it
-   * also works on serverless hosting.
+   * Returns the movie's summary. With a Gemini key it is AI-written, saved, and
+   * rewritten when the reviews change. Without one, or whenever no AI summary is
+   * available, a free built-in summary is worked out from the reviews instead.
+   * Runs inside the visitor's request (no background job), so it also works on
+   * serverless hosting.
    */
   async getForMovie(movieId: string) {
     const reviews = await this.reviewModel
@@ -46,13 +49,33 @@ export class ReviewSummariesService {
     }
 
     const fingerprint = await this.fingerprintFor(movieId, reviews);
-    let cached = await this.summaryModel.findOne({ movie: movieId }).lean();
+    let cached = this.summarizer.enabled
+      ? await this.summaryModel.findOne({ movie: movieId }).lean()
+      : null;
 
-    if (cached?.fingerprint !== fingerprint && this.mayRewrite(cached)) {
+    if (this.summarizer.enabled && cached?.fingerprint !== fingerprint && this.mayRewrite(cached)) {
       cached = (await this.rewrite(movieId, reviews, fingerprint)) ?? cached;
     }
 
-    return { success: true, summary: cached?.summary ? this.present(cached, fingerprint) : null };
+    if (cached?.summary) {
+      return { success: true, summary: this.present(cached, fingerprint) };
+    }
+
+    // Built-in summary: cheap enough to work out on every request, so not saved
+    const total = Number(fingerprint.split(':')[0]) || reviews.length;
+    const digest = digestReviews(reviews.map((r) => ({ rating: r.rating, comment: r.comment })));
+    return {
+      success: true,
+      summary: {
+        text: digest.summary,
+        liked: digest.liked,
+        disliked: digest.disliked,
+        reviewCount: total,
+        generatedAt: new Date(),
+        outdated: false,
+        source: 'built-in',
+      },
+    };
   }
 
   // Changes whenever a written review is added, edited or removed
@@ -127,6 +150,7 @@ export class ReviewSummariesService {
       generatedAt: doc.generatedAt,
       // True while newer reviews are waiting for the next rewrite
       outdated: doc.fingerprint !== currentFingerprint,
+      source: 'ai',
     };
   }
 }

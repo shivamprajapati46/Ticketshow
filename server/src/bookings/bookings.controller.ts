@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { BookingsService } from './bookings.services';
 import { AuthGuard } from './../middleware/auth.guard';
+import { AdminGuard } from './../middleware/admin.guard';
 
 @Controller('bookings')
 @UseGuards(AuthGuard)
@@ -24,6 +25,12 @@ export class BookingsController {
   @Post('verify-payment')
   verifyPayment(@Req() req: any, @Body('sessionId') sessionId: string) {
     return this.bookingService.verifyPayment(req.user.id, sessionId);
+  }
+
+  @Post('check-in')
+  @UseGuards(AdminGuard)
+  checkIn(@Body('code') code: string) {
+    return this.bookingService.checkInWithEntryCode(code);
   }
 
   @Delete(':bookingId')

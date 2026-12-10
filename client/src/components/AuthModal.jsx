@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Eye, EyeOff, XIcon } from "lucide-react";
-import { FaFacebook } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
 import { toast } from "react-hot-toast";
 import { useAppContext } from "../context/AppContext";
@@ -141,27 +140,19 @@ const AuthModal = () => {
         {/* Divider */}
         <div className="flex items-center gap-3 my-5 text-xs text-gray-500">
           <div className="flex-1 h-px bg-gray-700/80" />
-          <span>OR CONTINUE WITH</span>
+          <span>or</span>
           <div className="flex-1 h-px bg-gray-700/80" />
         </div>
 
-        {/* Google & Facebook OAuth at Bottom */}
-        <div className="grid grid-cols-2 gap-3">
+        {/* Google sign-in */}
+        <div>
           <button
             type="button"
             onClick={() => handleOAuth("google")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#747775] bg-[#FFFFFF] text-[#1F1F1F] text-sm font-medium hover:bg-[#F2F2F2] transition cursor-pointer"
+            className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-[#747775] bg-[#FFFFFF] text-[#1F1F1F] text-sm font-medium hover:bg-[#F2F2F2] transition cursor-pointer"
           >
             <FcGoogle className="w-5 h-5" />
-            Google
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOAuth("facebook")}
-            className="flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#1877F2] text-[#FFFFFF] text-sm font-medium hover:bg-[#166fe5] transition cursor-pointer"
-          >
-            <FaFacebook className="w-5 h-5" />
-            Facebook
+            Continue with Google
           </button>
         </div>
 

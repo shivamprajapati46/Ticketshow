@@ -1,3 +1,4 @@
+import { CURRENCY } from "../../lib/currency";
 import React from "react";
 import { useState } from "react";
 import { useEffect } from "react";
@@ -8,7 +9,7 @@ import { dateFormate } from "./../../lib/dateFormat";
 import { useAppContext } from "./../../context/AppContext";
 
 const ListBookings = () => {
-  const currency = import.meta.env.VITE_CURRENCY;
+  const currency = CURRENCY;
 
   const { axios, getToken, user } = useAppContext();
   const [bookings, setBookings] = useState([]);

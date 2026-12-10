@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { showBookingAlert } from "../lib/bookingAlerts";
 import { Link, useNavigate } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
 import ThemeToggle from "./ThemeToggle";
@@ -39,6 +40,9 @@ const Navbar = () => {
     setImgError(false);
   }, [user?.image]);
 
+  // Ids already seen in this tab, so a device alert fires once per new booking update
+  const seenNotificationIds = useRef(null);
+
   const fetchNotifications = useCallback(async () => {
     if (!user) return;
     try {
@@ -48,13 +52,20 @@ const Navbar = () => {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (data.success) {
-        setNotifications(data.notifications || []);
+        const list = data.notifications || [];
+        if (seenNotificationIds.current) {
+          list
+            .filter((n) => n.kind === "booking" && !n.isRead && !seenNotificationIds.current.has(n._id))
+            .forEach((n) => showBookingAlert(n, () => navigate("/my-bookings")));
+        }
+        seenNotificationIds.current = new Set(list.map((n) => n._id));
+        setNotifications(list);
         setUnreadCount(data.unreadCount || 0);
       }
     } catch {
       // ignore transient polling errors
     }
-  }, [user, axios, getToken]);
+  }, [user, axios, getToken, navigate]);
 
   useEffect(() => {
     if (!user) {
@@ -82,7 +93,10 @@ const Navbar = () => {
         setUnreadCount((c) => Math.max(0, c - 1));
       } catch {}
     }
-    if (notif.movieId) {
+    if (notif.kind === "booking") {
+      navigate("/my-bookings");
+      scrollTo(0, 0);
+    } else if (notif.movieId) {
       navigate(`/movies/${notif.movieId}`);
       scrollTo(0, 0);
     }

@@ -24,9 +24,34 @@ export class NotificationsService {
     });
   }
 
+  async createBookingNotification(data: {
+    userId: string;
+    bookingId: string;
+    movieId: string;
+    posterPath?: string;
+    title: string;
+    message: string;
+  }) {
+    return this.notificationModel.create({
+      title: data.title,
+      message: data.message,
+      movieId: data.movieId,
+      posterPath: data.posterPath || '',
+      user: data.userId,
+      bookingId: data.bookingId,
+      kind: 'booking',
+      readBy: [],
+    });
+  }
+
+  // Announcements for everyone plus this user's own booking updates
+  private visibleTo(userId: string) {
+    return { $or: [{ user: null }, { user: userId }] };
+  }
+
   async getUserNotifications(userId: string) {
     const items = await this.notificationModel
-      .find({})
+      .find(this.visibleTo(userId))
       .sort({ createdAt: -1 })
       .limit(20);
 
@@ -36,6 +61,8 @@ export class NotificationsService {
       message: n.message,
       movieId: n.movieId,
       posterPath: n.posterPath,
+      kind: n.kind || 'show',
+      bookingId: n.bookingId || null,
       createdAt: n.createdAt,
       isRead: (n.readBy || []).includes(userId),
     }));
@@ -51,7 +78,7 @@ export class NotificationsService {
 
   async markAsRead(userId: string, notificationId: string) {
     await this.notificationModel.updateOne(
-      { _id: notificationId },
+      { _id: notificationId, ...this.visibleTo(userId) },
       { $addToSet: { readBy: userId } },
     );
     return { success: true };
@@ -59,7 +86,7 @@ export class NotificationsService {
 
   async markAllAsRead(userId: string) {
     await this.notificationModel.updateMany(
-      {},
+      this.visibleTo(userId),
       { $addToSet: { readBy: userId } },
     );
     return { success: true };

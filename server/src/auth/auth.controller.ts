@@ -87,19 +87,4 @@ export class AuthController {
     ).replace(/\/+$/, '');
     return res.redirect(`${clientUrl}/oauth-success?accessToken=${encodeURIComponent(accessToken)}`);
   }
-
-  @Get('facebook')
-  facebookLogin(@Res() res: Response) {
-    return res.redirect(this.authService.getFacebookAuthUrl());
-  }
-
-  @Get('facebook/callback')
-  async facebookCallback(@Query('code') code: string, @Res() res: Response) {
-    const { accessToken, refreshToken } = await this.authService.handleFacebookCallback(code);
-    this.setRefreshCookie(res, refreshToken);
-    const clientUrl = (
-      this.configService.get<string>('CLIENT_URL') || 'http://localhost:5173'
-    ).replace(/\/+$/, '');
-    return res.redirect(`${clientUrl}/oauth-success?accessToken=${encodeURIComponent(accessToken)}`);
-  }
 }

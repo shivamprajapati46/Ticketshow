@@ -1,8 +1,11 @@
+import { formatINR } from "../lib/currency";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2Icon, Clock3Icon, HistoryIcon, XCircleIcon } from "lucide-react";
+import { BellRingIcon, CheckCircle2Icon, Clock3Icon, HistoryIcon, QrCodeIcon, XCircleIcon } from "lucide-react";
 import { toast } from "react-hot-toast";
 import Loading from "./../components/Loading";
+import EntryPass from "./../components/EntryPass";
+import { alertPermission, requestBookingAlerts } from "./../lib/bookingAlerts";
 import PageHeader, { EmptyState, PAGE_PADDING } from "./../components/PageHeader";
 import { dateFormate } from "./../lib/dateFormat";
 import { getTierForSeat } from "./../lib/seatTiers";
@@ -26,7 +29,7 @@ const getBookingStatus = (item) => {
   return { label: "Payment pending", Icon: Clock3Icon, className: "text-amber-300", canPay: true };
 };
 
-const TicketCard = ({ item, currency, imageBaseUrl, isNew }) => {
+const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass }) => {
   const status = getBookingStatus(item);
   const movie = item.show?.movie;
 
@@ -76,13 +79,22 @@ const TicketCard = ({ item, currency, imageBaseUrl, isNew }) => {
         <span className="absolute -left-2 -bottom-px w-4 h-2 rounded-t-full bg-house border-x border-t border-white/10" aria-hidden="true" />
 
         <p className="font-marquee text-3xl font-bold leading-none text-white tabular-nums">
-          {currency}
-          {item.amount}
+          {formatINR(item.amount)}
         </p>
         <p className={`flex items-center gap-1.5 text-sm ${status.className}`}>
           <status.Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {status.label}
         </p>
+        {status.label === "Paid" && item.entryCode && (
+          <button
+            type="button"
+            onClick={() => onShowPass(item)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-full border border-white/20 text-white text-sm font-medium hover:bg-white/10 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam"
+          >
+            <QrCodeIcon className="w-4 h-4" aria-hidden="true" />
+            Entry QR
+          </button>
+        )}
         {status.canPay && item.paymentLink && (
           <a
             href={item.paymentLink}
@@ -94,7 +106,7 @@ const TicketCard = ({ item, currency, imageBaseUrl, isNew }) => {
 
         {isNew && (
           <span
-            className="ticket-stamp absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded border-2 border-emerald-400 text-emerald-400 font-marquee text-xl font-extrabold pointer-events-none"
+            className="ticket-stamp absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2 px-2.5 py-1 rounded border-2 bg-surface border-emerald-400 text-emerald-400 font-marquee text-xl font-extrabold pointer-events-none"
             aria-hidden="true"
           >
             PAID
@@ -106,7 +118,6 @@ const TicketCard = ({ item, currency, imageBaseUrl, isNew }) => {
 };
 
 const MyBookings = () => {
-  const currency = import.meta.env.VITE_CURRENCY || "$";
   const { axios, getToken, user, image_base_url } = useAppContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -114,6 +125,15 @@ const MyBookings = () => {
   const [bookings, setBookings] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [justPaidId, setJustPaidId] = useState(null);
+  const [passBooking, setPassBooking] = useState(null);
+  const [alertsState, setAlertsState] = useState(alertPermission);
+
+  const turnOnAlerts = async () => {
+    const result = await requestBookingAlerts();
+    setAlertsState(result);
+    if (result === "granted") toast.success("Booking alerts are on");
+    else if (result === "denied") toast.error("Alerts are blocked. Allow them in your browser's site settings.");
+  };
 
   const getMyBookings = async () => {
     try {
@@ -185,10 +205,28 @@ const MyBookings = () => {
             <CheckCircle2Icon className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               You're booked for {justPaid.show?.movie?.title}. Your ticket is on its way to
-              {user?.email ? ` ${user.email}` : " your email"}.
+              {user?.email ? ` ${user.email}` : " your email"}. Show the entry QR at the theatre.
             </span>
           </p>
         )}
+
+        {justPaid && alertsState === "default" && (
+          <div className="-mt-4 mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-white/10 bg-white/[0.04] p-4">
+            <BellRingIcon className="w-5 h-5 shrink-0 text-gray-300" aria-hidden="true" />
+            <p className="flex-1 min-w-[12rem] text-sm text-gray-300">
+              Get an alert on this device when your booking status changes.
+            </p>
+            <button
+              type="button"
+              onClick={turnOnAlerts}
+              className="px-4 py-2 rounded-full bg-primary hover:bg-primary-dull text-on-accent text-sm font-medium transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-beam"
+            >
+              Turn on alerts
+            </button>
+          </div>
+        )}
+
+        {passBooking && <EntryPass booking={passBooking} onClose={() => setPassBooking(null)} />}
 
         {bookings.length === 0 ? (
           <EmptyState
@@ -206,9 +244,9 @@ const MyBookings = () => {
               <TicketCard
                 key={item._id}
                 item={item}
-                currency={currency}
                 imageBaseUrl={image_base_url}
                 isNew={item._id === justPaidId}
+                onShowPass={setPassBooking}
               />
             ))}
           </ul>

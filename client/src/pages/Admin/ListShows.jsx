@@ -1,3 +1,4 @@
+import { CURRENCY } from "../../lib/currency";
 import React, { useEffect, useState } from "react";
 import { RotateCcwIcon } from "lucide-react";
 import Loading from "./../../components/Loading";
@@ -6,7 +7,7 @@ import { dateFormate } from "./../../lib/dateFormat";
 import { useAppContext } from "./../../context/AppContext";
 
 const ListShows = () => {
-  const currency = import.meta.env.VITE_CURRENCY || "$";
+  const currency = CURRENCY;
 
   const { axios, getToken, user } = useAppContext();
   const [shows, setShows] = useState([]);
@@ -146,7 +147,7 @@ const ListShows = () => {
                   </td>
                   <td className="p-2">{show.occupancyPercent}%</td>
                   <td className="p-2 font-medium">
-                    {currency} {show.revenue.toLocaleString()}
+                    {currency} {show.revenue.toLocaleString("en-IN")}
                   </td>
                 </tr>
               ))

@@ -1,7 +1,5 @@
 import { CURRENCY } from "../lib/currency";
-// Matches the server's MIN_TICKET_PRICE_INR (Stripe's lowest allowed payment, with margin)
-const MIN_ONLINE_TOTAL = 60;
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import toast from "react-hot-toast";
@@ -10,7 +8,13 @@ import isoTimeFormate from "./../lib/isoTimeFormate";
 import { useAppContext } from "./../context/AppContext";
 import { SEAT_TIERS, getSeatPrice, getTierForSeat, getTierPrice, tierRowRange } from "./../lib/seatTiers";
 
+// Matches the server's MIN_TICKET_PRICE_INR (Stripe's lowest allowed payment, with margin)
+const MIN_ONLINE_TOTAL = 60;
 const MAX_SIDEBAR_DATES = 4;
+
+const newIdempotencyKey = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 const SEATS_PER_ROW = 9;
 const MAX_SEATS = 5;
 
@@ -24,6 +28,12 @@ const SeatLayout = () => {
   const [selectedTime, setSelectedTime] = useState(null);
   const [show, setShow] = useState(null);
   const [occupiedSeats, setOccupiedSeats] = useState([]);
+  const [isStartingPayment, setIsStartingPayment] = useState(false);
+  // One key per Pay attempt: a double tap or a retry of the same seats reuses it,
+  // so the server returns the booking it already made instead of a second one.
+  const payAttempt = useRef({ selection: "", key: "" });
+  // State updates only land on the next render, so fast repeat clicks check this ref
+  const requestInFlight = useRef(false);
 
   const navigate = useNavigate();
   const { axios, getToken, user } = useAppContext();
@@ -80,13 +90,21 @@ const SeatLayout = () => {
   };
 
   const bookTickets = async () => {
-    try {
-      if (!user) return toast.error("Log in to book seats");
-      if (!selectedTime || !selectedSeats.length) return toast.error("Choose a showtime and at least one seat");
+    if (requestInFlight.current) return;
+    if (!user) return toast.error("Log in to book seats");
+    if (!selectedTime || !selectedSeats.length) return toast.error("Choose a showtime and at least one seat");
 
+    const selection = `${selectedTime.showId}:${[...selectedSeats].sort().join(",")}`;
+    if (payAttempt.current.selection !== selection) {
+      payAttempt.current = { selection, key: newIdempotencyKey() };
+    }
+
+    requestInFlight.current = true;
+    setIsStartingPayment(true);
+    try {
       const { data } = await axios.post(
         "/bookings/create",
-        { showId: selectedTime.showId, selectedSeats },
+        { showId: selectedTime.showId, selectedSeats, idempotencyKey: payAttempt.current.key },
         {
           headers: {
             Authorization: `Bearer ${await getToken()}`,
@@ -96,12 +114,18 @@ const SeatLayout = () => {
 
       if (data.success) {
         window.location.href = data.url;
-      } else {
-        toast.error(data.message);
+        return; // keep the button locked while the payment page loads
       }
+      toast.error(data.message);
+      // These seats failed for good (taken, show started), so the next try is a new attempt
+      payAttempt.current = { selection: "", key: "" };
+      getOccupiedSeats();
     } catch (error) {
+      // A network error may have reached the server, so the same key is kept for the retry
       toast.error(error.response?.data?.message || "Couldn't start payment. Please try again.");
     }
+    requestInFlight.current = false;
+    setIsStartingPayment(false);
   };
 
   const chooseDate = (d) => {
@@ -353,10 +377,15 @@ const SeatLayout = () => {
             <button
               type="button"
               onClick={bookTickets}
-              disabled={selectedSeats.length === 0 || belowMinimum}
+              disabled={selectedSeats.length === 0 || belowMinimum || isStartingPayment}
+              aria-busy={isStartingPayment}
               className={`px-8 py-3 rounded-full bg-primary hover:bg-primary-dull text-on-accent font-medium transition cursor-pointer active:scale-[0.97] disabled:bg-white/10 disabled:text-gray-500 disabled:cursor-not-allowed disabled:active:scale-100 ${focusRing}`}
             >
-              {selectedSeats.length > 1 ? `Pay for ${selectedSeats.length} seats` : "Pay for seat"}
+              {isStartingPayment
+                ? "Opening payment…"
+                : selectedSeats.length > 1
+                  ? `Pay for ${selectedSeats.length} seats`
+                  : "Pay for seat"}
             </button>
           </div>
           {belowMinimum ? (

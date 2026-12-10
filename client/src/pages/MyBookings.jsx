@@ -12,8 +12,31 @@ import { dateFormate } from "./../lib/dateFormat";
 import { getTierForSeat } from "./../lib/seatTiers";
 import { useAppContext } from "./../context/AppContext";
 
+// Matches the server's hold. Older bookings have no paymentExpiresAt.
+const HOLD_MINUTES = 10;
+const paymentDeadline = (item) =>
+  item.paymentExpiresAt
+    ? new Date(item.paymentExpiresAt).getTime()
+    : new Date(item.createdAt).getTime() + HOLD_MINUTES * 60 * 1000;
+
+const formatCountdown = (ms) => {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+};
+
+// Re-renders once a second, only while something is counting down
+const useNow = (active) => {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+};
+
 // Every status pairs an icon and a word with its color, so it never relies on color alone.
-const getBookingStatus = (item) => {
+const getBookingStatus = (item, now) => {
   const showDate = item.show?.showDateTime ? new Date(item.show.showDateTime) : null;
   const isShowPassed = showDate ? showDate < new Date() : false;
 
@@ -27,7 +50,17 @@ const getBookingStatus = (item) => {
     return { label: "Paid", Icon: CheckCircle2Icon, className: "text-emerald-400", canPay: false };
   }
 
-  return { label: "Payment pending", Icon: Clock3Icon, className: "text-amber-300", canPay: true };
+  const msLeft = paymentDeadline(item) - now;
+  if (msLeft <= 0) {
+    return { label: "Hold expired", Icon: XCircleIcon, className: "text-gray-500", canPay: false };
+  }
+  return {
+    label: `Pay within ${formatCountdown(msLeft)}`,
+    Icon: Clock3Icon,
+    className: "text-amber-300 tabular-nums",
+    canPay: true,
+    urgent: msLeft < 60 * 1000,
+  };
 };
 
 // Matches the server: a film can be reviewed once the show (start + runtime) is over
@@ -38,8 +71,8 @@ const showHasEnded = (item) => {
   return start + runtime * 60 * 1000 < Date.now();
 };
 
-const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass, review, onRate }) => {
-  const status = getBookingStatus(item);
+const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass, review, onRate, now }) => {
+  const status = getBookingStatus(item, now);
   const canReview = item.isPaid && showHasEnded(item);
   const movie = item.show?.movie;
 
@@ -91,7 +124,10 @@ const TicketCard = ({ item, imageBaseUrl, isNew, onShowPass, review, onRate }) =
         <p className="font-marquee text-3xl font-bold leading-none text-white tabular-nums">
           {formatINR(item.amount)}
         </p>
-        <p className={`flex items-center gap-1.5 text-sm ${status.className}`}>
+        <p
+          className={`flex items-center gap-1.5 text-sm whitespace-nowrap ${status.urgent ? "text-red-400" : status.className}`}
+          title={status.canPay ? "Seats are held until then. After that they go back on sale." : undefined}
+        >
           <status.Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {status.label}
         </p>
@@ -153,6 +189,8 @@ const MyBookings = () => {
   const [reviewsByBooking, setReviewsByBooking] = useState({});
   const [reviewBooking, setReviewBooking] = useState(null);
   const [alertsState, setAlertsState] = useState(alertPermission);
+  const hasPendingHold = bookings.some((b) => !b.isPaid && paymentDeadline(b) > Date.now());
+  const now = useNow(hasPendingHold);
 
   const turnOnAlerts = async () => {
     const result = await requestBookingAlerts();
@@ -195,6 +233,8 @@ const MyBookings = () => {
         if (data.success) {
           setJustPaidId(data.booking?._id ?? null);
           toast.success("Payment received");
+        } else if (data.message) {
+          toast.error(data.message);
         }
       } catch (err) {
         console.error("Verify payment error:", err);
@@ -315,6 +355,7 @@ const MyBookings = () => {
                 onShowPass={setPassBooking}
                 review={reviewsByBooking[item._id]}
                 onRate={setReviewBooking}
+                now={now}
               />
             ))}
           </ul>

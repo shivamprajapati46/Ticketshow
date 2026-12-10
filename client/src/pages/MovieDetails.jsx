@@ -6,6 +6,7 @@ import timeFormat from "./../lib/timeFormate";
 import { fullDate } from "./../lib/dateFormat";
 import MovieCard from "./../components/MovieCard";
 import Loading from "./../components/Loading";
+import AudienceReviews from "./../components/AudienceReviews";
 import { useAppContext } from "./../context/AppContext";
 
 const CAST_LIMIT = 10;
@@ -176,6 +177,8 @@ const MovieDetails = () => {
             </ul>
           </section>
         )}
+
+        <AudienceReviews movieId={movie._id} />
 
         {relatedMovies.length > 0 && (
           <section className="mt-20">

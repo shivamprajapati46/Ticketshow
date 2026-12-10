@@ -8,7 +8,7 @@ import { useAppContext } from "./../context/AppContext";
 
 const Movies = () => {
   const navigate = useNavigate();
-  const { axios, shows } = useAppContext();
+  const { axios, shows, user, getToken } = useAppContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("search") || "");
   const [results, setResults] = useState(shows);
@@ -47,6 +47,24 @@ const Movies = () => {
 
     return () => clearTimeout(timer);
   }, [query, shows, axios]);
+
+  // Remember settled searches (not every keystroke) to tune recommendations
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!user || trimmed.length < 2) return;
+    const timer = setTimeout(async () => {
+      try {
+        await axios.post(
+          "/recommendations/search",
+          { query: trimmed },
+          { headers: { Authorization: `Bearer ${await getToken()}` } },
+        );
+      } catch {
+        // Recommendations still work without this search
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [query, user, axios, getToken]);
 
   const handleQueryChange = (val) => {
     setQuery(val);

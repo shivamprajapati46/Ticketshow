@@ -1,4 +1,5 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { MIN_TICKET_PRICE_INR } from '../bookings/payment-limits';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Cache } from 'cache-manager';
@@ -104,6 +105,14 @@ export class ShowsService {
       gold: Number(tierPrices?.gold ?? Math.round(basePrice * 1.3)),
       platinum: Number(tierPrices?.platinum ?? Math.round(basePrice * 1.6)),
     };
+
+    const lowest = Math.min(...Object.values(normalizedTierPrices));
+    if (!Number.isFinite(lowest) || lowest < MIN_TICKET_PRICE_INR) {
+      return {
+        success: false,
+        message: `Seat prices must be at least ₹${MIN_TICKET_PRICE_INR}. Online payments can't go lower.`,
+      };
+    }
 
     const movies = await Promise.all(
       targetMovieIds.map((id) => this.ensureMovieExists(id)),

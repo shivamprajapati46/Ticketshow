@@ -213,4 +213,3 @@ git push origin feature/YourFeature
 
 ## 📧 Contact
 - **Email:** shivamprajapati.code@gmail.com
-- **Portfolio:** https://shivam-portfolio-njqd.onrender.com
